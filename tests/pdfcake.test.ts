@@ -373,6 +373,9 @@ describe('i18n EN/TR key parity', () => {
 
 describe('computeSafeRenderScale', () => {
   it('caps DPR and backing-store dimensions at high zoom to prevent black WebView2 canvases', () => {
+    const normalDpr1 = computeSafeRenderScale(595, 842, 1.0, 1);
+    expect(normalDpr1).toBeCloseTo(2.0, 4);
+
     const normal = computeSafeRenderScale(595, 842, 1.0, 2);
     expect(normal).toBeCloseTo(2.0, 4);
 

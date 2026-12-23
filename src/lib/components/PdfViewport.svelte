@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import {
     AlignJustify,
     BookOpen,
@@ -15,7 +16,6 @@
     Maximize2,
     MousePointer2,
     Move,
-    PanelLeft,
     PenTool,
     Pencil,
     RotateCw,
@@ -75,7 +75,6 @@
     searchOpen: boolean;
     activeTool: AnnotationTool;
     activeSignatureUrl: string;
-    sidebarOpen: boolean;
     bookView: boolean;
     gapless?: boolean;
     editFontSize?: number;
@@ -93,7 +92,6 @@
     onZoomChange: (zoom: number) => void;
     onFitWidth: () => void;
     onRotateCurrent: () => void;
-    onToggleSidebar: () => void;
     onOpenFiles: () => void;
     onOpenSample: () => void;
     onOpenRecent: (entry: RecentFileEntry) => void;
@@ -118,7 +116,6 @@
     searchOpen,
     activeTool,
     activeSignatureUrl,
-    sidebarOpen,
     bookView,
     gapless = false,
     editFontSize = 14,
@@ -136,7 +133,6 @@
     onZoomChange,
     onFitWidth,
     onRotateCurrent,
-    onToggleSidebar,
     onOpenFiles,
     onOpenSample,
     onOpenRecent,
@@ -155,7 +151,6 @@
   let dragOverViewport = $state(false);
   let pageInput = $state('1');
   let zoomInput = $state('100');
-  let zoomSliderOpen = $state(false);
 
   // Edge-style Highlight & Freehand Pen tool settings + popup visibility
   const HL_COLORS = ['#F5C451', '#6EE7B7', '#7DD3FC', '#F9A8D4', '#FCA5A5'];
@@ -231,8 +226,8 @@
   const canvasElements = new Map<number, HTMLCanvasElement>();
   const textLayerElements = new Map<number, HTMLDivElement>();
 
-  // Tight 36 MB LRU cache for rendered main viewport canvases
-  const PAGE_CACHE_BUDGET = 36 * 1024 * 1024;
+  // 96 MB LRU cache for rendered main viewport canvases (prevents flicker during rapid scroll)
+  const PAGE_CACHE_BUDGET = 96 * 1024 * 1024;
   const pageCache = new ByteBudgetLruCache<HTMLCanvasElement>(
     PAGE_CACHE_BUDGET,
     (key, canvas) => {
@@ -246,6 +241,10 @@
   const activeRenderTasks = new Map<number, { cancel: () => void }>();
   const evictionTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let scrollRafId = 0;
+  let lastDocRef: LoadedPdfDocument | null = null;
+  let lastTabKey = '';
+  let lastTargetSet = new Set<number>();
+  const activeTabId = $derived(activeTab?.id ?? '');
 
   // Annotation drafting & dragging state
   let highlightDraft = $state<{
@@ -358,10 +357,14 @@
     evictionTimers.clear();
   }
 
-  // Reset caches & measure default page dimensions when active document changes
+  // Reset caches ONLY when the actual document or tab ID changes (never on scroll/annotation updates!)
   $effect(() => {
     const doc = pdfDoc;
-    const tabId = activeTab?.id ?? '';
+    const tabId = activeTabId;
+    if (doc === lastDocRef && tabId === lastTabKey) return;
+    lastDocRef = doc;
+    lastTabKey = tabId;
+
     clearEvictionTimers();
     pageCache.clear();
     renderedSignature.clear();
@@ -386,30 +389,33 @@
         scheduleRecomputeVisible();
       });
     }
-
-    return () => {
-      if (scrollRafId) {
-        cancelAnimationFrame(scrollRafId);
-        scrollRafId = 0;
-      }
-      clearEvictionTimers();
-      pageCache.clear();
-      renderedSignature.clear();
-      textRenderedSignature.clear();
-    };
   });
 
-  // Recompute visible pages whenever zoom, sidebar, or book view changes
+  onDestroy(() => {
+    if (scrollRafId) {
+      cancelAnimationFrame(scrollRafId);
+      scrollRafId = 0;
+    }
+    clearEvictionTimers();
+    for (const task of activeRenderTasks.values()) {
+      try { task.cancel(); } catch { /* ignore */ }
+    }
+    activeRenderTasks.clear();
+    pageCache.clear();
+    renderedSignature.clear();
+    textRenderedSignature.clear();
+  });
+
+  // Recompute visible pages whenever zoom, gapless, or book view changes
   $effect(() => {
     void activeTab?.zoom;
     void bookView;
-    void sidebarOpen;
     void gapless;
     void activeTab?.pageCount;
     scheduleRecomputeVisible();
   });
 
-  // Render visible pages & debounce off-screen eviction by 300ms to prevent scroll flickering
+  // Render visible pages + ±1 adjacent pre-render buffer & debounce off-screen eviction by 600ms
   $effect(() => {
     const doc = pdfDoc;
     const tab = activeTab;
@@ -417,9 +423,20 @@
 
     const zoom = tab.zoom;
     const rotations = tab.rotationByPage;
-    const targetSet = new Set<number>(visiblePages.filter((p) => p >= 1 && p <= tab.pageCount));
+    const targetSet = new Set<number>();
+    const clampedVisible = visiblePages.filter((p) => p >= 1 && p <= tab.pageCount);
+    for (const p of clampedVisible) {
+      targetSet.add(p);
+    }
+    if (clampedVisible.length > 0) {
+      const minP = Math.min(...clampedVisible);
+      const maxP = Math.max(...clampedVisible);
+      if (minP - 1 >= 1) targetSet.add(minP - 1);
+      if (maxP + 1 <= tab.pageCount) targetSet.add(maxP + 1);
+    }
+    lastTargetSet = targetSet;
 
-    // Cancel pending eviction for any page back in view
+    // Cancel pending eviction for any page back in view or buffer
     for (const pageNum of targetSet) {
       const pending = evictionTimers.get(pageNum);
       if (pending) {
@@ -428,12 +445,12 @@
       }
     }
 
-    // Schedule 300ms debounced eviction for off-screen pages
+    // Schedule 600ms debounced eviction for off-screen pages outside the buffer
     for (const [pageNum, canvas] of canvasElements.entries()) {
       if (!targetSet.has(pageNum) && !evictionTimers.has(pageNum)) {
         const timer = setTimeout(() => {
           evictionTimers.delete(pageNum);
-          if (visiblePages.includes(pageNum)) return;
+          if (lastTargetSet.has(pageNum)) return;
           const prevTask = activeRenderTasks.get(pageNum);
           if (prevTask) {
             try { prevTask.cancel(); } catch { /* ignore */ }
@@ -450,7 +467,7 @@
           const textEl = textLayerElements.get(pageNum);
           if (textEl) textEl.innerHTML = '';
           textRenderedSignature.delete(cacheKey);
-        }, 300);
+        }, 600);
         evictionTimers.set(pageNum, timer);
       }
     }
@@ -916,6 +933,7 @@
 
   function handleDrop(event: DragEvent) {
     event.preventDefault();
+    event.stopPropagation();
     dragOverViewport = false;
     const files = Array.from(event.dataTransfer?.files ?? []).filter(
       (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
@@ -1653,18 +1671,6 @@
         <div class="flex flex-col items-center gap-1">
           <button
             type="button"
-            onclick={onToggleSidebar}
-            class={[
-              'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
-              sidebarOpen ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
-            ].join(' ')}
-            title={`${$t.toggleSidebar} (Ctrl+B)`}
-            aria-label={$t.toggleSidebar}
-          >
-            <PanelLeft size={14} strokeWidth={1.8} />
-          </button>
-          <button
-            type="button"
             onclick={onToggleBookView}
             class={[
               'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
@@ -1747,13 +1753,26 @@
             <Maximize2 size={13} strokeWidth={1.8} />
           </button>
 
-          <!-- Vertical Zoom Slider Popup (50%-200% draggable) + Manual % Input -->
-          <div class="relative flex flex-col items-center">
+          <!-- Always-visible Vertical Zoom Slider (50%-200% draggable) above Manual % Input -->
+          <div class="mt-1 flex flex-col items-center gap-1">
+            <span class="tabular-nums text-[9px] text-ink-muted">200</span>
+            <input
+              type="range"
+              min="50"
+              max="200"
+              step="5"
+              value={Math.min(200, Math.max(50, Math.round(activeTab.zoom * 100)))}
+              oninput={(e) => onZoomChange(Number((Number((e.currentTarget as HTMLInputElement).value) / 100).toFixed(2)))}
+              class="h-24 w-4 cursor-pointer accent-accent"
+              style="writing-mode: vertical-lr; direction: rtl;"
+              aria-label="Zoom slider"
+              title="Zoom (50%–200%)"
+            />
+            <span class="tabular-nums text-[9px] text-ink-muted">50</span>
             <input
               type="text"
               inputmode="numeric"
               bind:value={zoomInput}
-              onfocus={() => (zoomSliderOpen = true)}
               onblur={commitZoomInput}
               onkeydown={(e) => {
                 if (e.key === 'Enter') {
@@ -1766,32 +1785,6 @@
               title="Zoom % (50–200 slider / 40–300 manual)"
               aria-label="Zoom percentage"
             />
-            {#if zoomSliderOpen}
-              <div
-                class="absolute bottom-7 right-11 z-40 flex flex-col items-center gap-2 rounded-[2px] border border-line bg-surface p-2 shadow-popover"
-              >
-                <span class="tabular-nums text-[10px] text-ink-muted">200%</span>
-                <input
-                  type="range"
-                  min="50"
-                  max="200"
-                  step="5"
-                  value={Math.min(200, Math.max(50, Math.round(activeTab.zoom * 100)))}
-                  oninput={(e) => onZoomChange(Number((Number((e.currentTarget as HTMLInputElement).value) / 100).toFixed(2)))}
-                  class="h-28 w-4 cursor-pointer accent-accent"
-                  style="writing-mode: vertical-lr; direction: rtl;"
-                  aria-label="Zoom slider"
-                />
-                <span class="tabular-nums text-[10px] text-ink-muted">50%</span>
-                <button
-                  type="button"
-                  onclick={() => (zoomSliderOpen = false)}
-                  class="text-[10px] text-ink-muted hover:text-ink"
-                >
-                  <X size={11} />
-                </button>
-              </div>
-            {/if}
           </div>
 
           <button

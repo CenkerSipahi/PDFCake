@@ -26,8 +26,8 @@
       info = await checkForUpdates();
     } catch (err) {
       info = {
-        currentVersion: '0.5.0',
-        latestVersion: '0.5.0',
+        currentVersion: '0.5.2',
+        latestVersion: '0.5.2',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
@@ -47,8 +47,8 @@
       </div>
       <div class="space-y-3 p-4 text-xs">
         <div class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-canvas p-3">
-          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.0'}</strong></div>
-          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.0'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.2'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.2'}</strong></div>
         </div>
         {#if info}
           <p class="font-medium text-ink">{info.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>

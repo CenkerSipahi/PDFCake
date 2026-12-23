@@ -162,6 +162,23 @@
           // ignore if event bridge unavailable
         }
 
+        // Listen for native OS drag-and-drop anywhere on the Tauri window
+        try {
+          const { getCurrentWindow } = await import('@tauri-apps/api/window');
+          await getCurrentWindow().onDragDropEvent((event) => {
+            if (event.payload.type === 'drop') {
+              const pdfPaths = (event.payload.paths ?? []).filter((p) =>
+                p.toLowerCase().endsWith('.pdf'),
+              );
+              for (const p of pdfPaths) {
+                void openDiskPath(p);
+              }
+            }
+          });
+        } catch {
+          // ignore if window drag-drop bridge unavailable
+        }
+
         const paths = await getStartupFiles();
         for (const p of paths) {
           await openDiskPath(p);
@@ -1115,6 +1132,12 @@
   }}
   ondrop={(e) => {
     e.preventDefault();
+    const files = Array.from(e.dataTransfer?.files ?? []).filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
+    );
+    if (files.length > 0) {
+      void handleDropFiles(files);
+    }
   }}
 />
 
@@ -1201,7 +1224,6 @@
       {searchOpen}
       {activeTool}
       {activeSignatureUrl}
-      {sidebarOpen}
       {bookView}
       {gapless}
       {editFontSize}
@@ -1221,7 +1243,6 @@
       onRotateCurrent={() => {
         if (activeTab) void handleRotatePage(activeTab.currentPage);
       }}
-      onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
       onOpenFiles={handleOpenFiles}
       onOpenSample={handleOpenSample}
       onOpenRecent={handleOpenRecent}

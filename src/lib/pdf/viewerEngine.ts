@@ -31,12 +31,12 @@ export interface RenderedPageResult {
 }
 
 export const MAX_CANVAS_DIM = 4096;
-export const MAX_CANVAS_PIXELS = 12_000_000;
-export const MAX_VIEWPORT_DPR = 2.0;
+export const MAX_CANVAS_PIXELS = 16_000_000;
+export const MAX_VIEWPORT_DPR = 2.5;
 
 /**
  * Computes a GPU-safe render scale so high zoom never exceeds WebView2/Chromium
- * max canvas texture dimensions or explodes RAM with huge backing stores.
+ * max canvas texture dimensions while enforcing at least 2x supersampling for sharp text.
  */
 export function computeSafeRenderScale(
   pageWidth: number,
@@ -46,7 +46,7 @@ export function computeSafeRenderScale(
   maxDim = MAX_CANVAS_DIM,
   maxPixels = MAX_CANVAS_PIXELS,
 ): number {
-  const safeDpr = Math.min(Math.max(dpr, 1), MAX_VIEWPORT_DPR);
+  const safeDpr = Math.min(Math.max(dpr, 2.0), MAX_VIEWPORT_DPR);
   let targetScale = Math.max(0.05, scale) * safeDpr;
   const w = Math.max(1, pageWidth);
   const h = Math.max(1, pageHeight);

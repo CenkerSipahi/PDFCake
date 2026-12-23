@@ -17,6 +17,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.2] - 2026-12-24
+
+### Fixed
+
+- **Eliminated White Flickering on Scroll & Annotation Drag (`PdfViewport.svelte`):** Fixed the root cause where updating `activeTab` immutably on scroll page changes or annotation dragging re-ran the document reset `$effect` and wiped all rendered canvases (`pageCache.clear()`). Caches now reset strictly when `pdfDoc` or `activeTabId` actually changes, and clean up only on component destroy.
+- **Crisper Page Rendering & Pre-Render Buffer (`viewerEngine.ts`, `PdfViewport.svelte`):** Enforced a minimum `2.0×` supersampling floor (`MAX_VIEWPORT_DPR = 2.5`, `MAX_CANVAS_PIXELS = 16_000_000`) for razor-sharp PDF text even on standard 100% displays. Added `±1` adjacent page pre-rendering, raised viewport LRU cache budget to `96 MB`, and extended off-screen eviction debounce to `600ms`.
+- **Native Drag-and-Drop Anywhere on Window (`App.svelte`):** Registered Tauri v2 `getCurrentWindow().onDragDropEvent(...)` so dropping `.pdf` files anywhere over the desktop window opens them immediately in new tabs with full disk paths; added web HTML5 `<svelte:window ondrop>` fallback.
+- **Removed Duplicate Sidebar Toggle on Right Rail (`PdfViewport.svelte`):** Removed the redundant left-sidebar toggle button above Book View on the right utility rail (`Ctrl+B` stays on the left).
+- **Always-Visible Vertical Zoom Slider (`PdfViewport.svelte`):** Replaced the click-to-open popup zoom slider with a permanently visible vertical `50%–200%` slider directly above the editable `%` input.
+- **Updater Modal Version Fallback (`UpdateModal.svelte`):** Updated stale `0.5.0` fallbacks to `0.5.2`.
+
+---
+
 ## [0.5.1] - 2026-12-24
 
 ### Added
