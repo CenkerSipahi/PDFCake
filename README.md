@@ -15,11 +15,21 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.5.0-1F242D.svg" alt="Version 0.5.0" />
-  <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-439775.svg" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Version-0.6.0--native-BA1200.svg" alt="Version 0.6.0 Pure Rust Native" />
+  <img src="https://img.shields.io/badge/Engine-Pure%20Rust%20%2B%20PDFium-2C2D32.svg" alt="Pure Rust + PDFium" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
+
+> **Previous Tauri v2 + Svelte 5 + Web Edition** is permanently archived on GitHub branch [`archive/tauri-v0.5`](https://github.com/CenkerSipahi/PDFCake/tree/archive/tauri-v0.5) and under [`web-edition/`](web-edition/README.md).
+
+---
+
+## "UHHH WHY THE NAME IS PDFCAKE? IT DOESN'T MAKE SENSE UHHH"
+
+Think of **the whole cake** as your computer's RAM.  
+Most PDF apps sit down and eat half the cake before you even open a single document.  
+**PDFCake** only takes one tiny slice — *hence the logo is a piece of cake :)* 🍰
 
 ---
 
@@ -39,7 +49,9 @@
 - [Web / PWA Edition Archive (`web-edition/`)](web-edition/README.md) — client-side browser build guide
 - [Changelog & Release History](CHANGELOG.md)
 - [Third-Party Notices & License Audit](THIRD_PARTY_NOTICES.md)
-- Repository: [github.com/CenkerSipahi/PDFCake](https://github.com/CenkerSipahi/PDFCake)
+- - **Windows SmartScreen & Code Signing:** GitHub Actions (`.github/workflows/release.yml`) supports Authenticode signing via `CODESIGN_PFX_BASE64` / `CODESIGN_PASSWORD` secrets and publishes `SHA256SUMS-windows.txt` for every release. For free open-source code signing, connect [SignPath.io](https://signpath.io/).
+
+© 2026 **Cenker Sipahi** · Licensed under [MIT](LICENSE).
 
 ---
 

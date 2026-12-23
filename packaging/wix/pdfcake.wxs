@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="PDFCake" Language="1033" Version="0.6.0.0" Manufacturer="Cenker Sipahi" UpgradeCode="6F7B1B72-7C8B-4A6D-9B2E-5E0D9F5C2D11">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perUser" Description="PDFCake — Pure Rust Native PDF Studio" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of PDFCake is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="PDFCakeIcon.ico" SourceFile="..\..\assets\icons\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="PDFCakeIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/CenkerSipahi/PDFCake" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLFOLDER" Name="PDFCake" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="AppMenuFolder" Name="PDFCake" />
+      </Directory>
+    </Directory>
+
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable" Guid="B7F2E3D4-8C9A-4B1C-9D2E-1F2A3B4C5D6E">
+        <File Id="PDFCakeExe" Source="..\..\target\release\pdfcake.exe" Name="PDFCake.exe" KeyPath="yes" />
+        <File Id="PdfiumDll" Source="..\..\vendor\pdfium\pdfium.dll" Name="pdfium.dll" />
+        <RegistryKey Root="HKCU" Key="Software\Classes\Applications\PDFCake.exe\SupportedTypes">
+          <RegistryValue Name=".pdf" Type="string" Value="" />
+        </RegistryKey>
+        <RegistryKey Root="HKCU" Key="Software\Classes\Applications\PDFCake.exe\shell\open\command">
+          <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]PDFCake.exe&quot; &quot;%1&quot;" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+
+    <DirectoryRef Id="AppMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="A1B2C3D4-5E6F-4A7B-8C9D-0E1F2A3B4C5D">
+        <Shortcut Id="PDFCakeShortcut" Name="PDFCake" Target="[INSTALLFOLDER]PDFCake.exe" WorkingDirectory="INSTALLFOLDER" Icon="PDFCakeIcon.ico" />
+        <RemoveFolder Id="CleanAppMenu" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\CenkerSipahi\PDFCake" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="ProductFeature" Title="PDFCake" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Product>
+</Wix>

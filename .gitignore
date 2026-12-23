@@ -1,11 +1,16 @@
-node_modules/
-dist/
-.vite/
-src-tauri/target/
-src-tauri/gen/
+# Rust build artifacts
+/target/
+
+# Downloaded native PDFium binaries (fetched in CI / locally)
+/vendor/pdfium/
+*.dll
+*.dylib
+*.so
+
+# OS & editor files
 .DS_Store
 Thumbs.db
 *.log
-*.pdfcake.tmp*
-.env
-.env.local
+_*.html
+_*.png
+_*.mjs
