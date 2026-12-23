@@ -17,28 +17,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [0.6.0] — Pure Rust Native Edition (`eframe`/`egui` + Apache-2.0 `PDFium` + `lopdf`)
-
-> The previous Tauri v2 + Svelte 5 + Web Edition (`v0.5.0`) is permanently preserved on GitHub branch **`archive/tauri-v0.5`**.
-
-### Added
-
-- **Single-Process Pure Rust Desktop Engine:** Replaced WebView2 (~167 MB across 7 processes) with native `eframe`/`egui` + official Apache-2.0 `PDFium` (`pdfium-render 0.8`) + `lopdf 0.42` + embedded Windows PE metadata (`winresource`).
-- **Discord-Inspired Dark Mode + 4 Customizable Color Palettes (`src/theme.rs`, Settings → Customization):**
-  - Dark surfaces: `#2c2d32`, `#323339`, `#36373e`, `#414248`.
-  - Palettes: **Crimson Mint** (Default: `#BA1200`, `#E9FFF9`, `#439775`), **Nordic Dusk** (`#586BA4`, `#324376`, `#F5DD90`), **Sky Porcelain** (`#4392F1`, `#ECE8EF`, `#E3EBFF`), **Berry Lavender** (`#A30B37`, `#BD6B73`, `#BBB6DF`).
-- **Home Screen, Thumbnail Previews, Single-Instance IPC & Maximized Launch:** Opens maximized on the Home screen (action ribbon hidden until a PDF opens), centered stacked `logo-mark.svg` + `wordmark.svg`, cached first-page thumbnails with filename & path for Recent Files, native `Restore last session`, drag-and-drop PDF anywhere to open in new tab, and single-instance TCP IPC so "Open With" opens inside the existing window as a new tab.
-- **Reader, Editing & Annotation Upgrades:**
-  - Non-overlapping docked Left & Right rails; `Ctrl+B` sidebar toggle on the left; sidebar renamed **"Önizleme / Preview"** with drag-reorder.
-  - **Edge-style Highlight Popup** (colors, thickness, 3 labeled modes: *Text Select*, *Free Crop*, *Highlight Pen*), **Freehand Pen Popup** (color + thickness), movable annotations, **Undo/Redo (`Ctrl+Z` / `Ctrl+Y`)**, **Word-style Edit ribbon**, and **interactive draggable/resizable Watermark** with Confirm.
-  - Separate **Find Text (`Ctrl+F`)** with match dropdown + page highlight AND **Find Tools (`Ctrl+T`)**.
-  - **Draggable vertical Zoom slider (`50%–200%`, manual override supported)**, **Left/Right arrow page navigation**, and **Gapless (Comic) mode**.
-  - **Walkthrough** fires on first PDF open with a **single crisp Accent border**.
-  - **Wide Split-Sidebar Settings** (`General`, `Customization`, `Language Packs` via GitHub download, `Shortcuts`, `Updates & Changelog`) + **`© 2026 Cenker Sipahi`**.
-- **Custom-Branded NSIS & WiX Installers + Code Signing CI:** Added custom `sidebar.bmp` (`164×314`) and `header.bmp` (`150×57`), `.pdf` "Open With" registration, English/Turkish selector, GitHub finish link, optional Authenticode signing step, and `SHA256SUMS-windows.txt`.
-
----
-
 ## [0.5.0] — More Native Rust Ops, Web Edition Archive, Settings Language Packs, Open With & Sharp Desktop UI
 
 ### Added

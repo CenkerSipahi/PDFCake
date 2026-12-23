@@ -1,0 +1,570 @@
+<script lang="ts">
+  import {
+    Eye,
+    FileEdit,
+    FilePlus2,
+    FileSignature,
+    FolderOpen,
+    Home,
+    Info,
+    Layers,
+    Menu,
+    Minus,
+    Moon,
+    PenTool,
+    Plus,
+    Printer,
+    Save,
+    ScanText,
+    Search,
+    Settings,
+    Shield,
+    Square,
+    Copy,
+    Sun,
+    X,
+    FileArchive,
+    ClipboardList,
+    GitCompare,
+    Layers3,
+    Award,
+    RefreshCw,
+    Sparkles,
+  } from 'lucide-svelte';
+  import { t } from '../i18n';
+  import { isTauri } from '../pdf/bridge';
+  import type { PdfTab, ReadingFilter, ThemeMode } from '../types';
+
+  interface Props {
+    tabs: PdfTab[];
+    activeTab: PdfTab | null;
+    showingHome: boolean;
+    theme: ThemeMode;
+    readingFilter: ReadingFilter;
+    saving?: boolean;
+    onGoHome: () => void;
+    onSelectTab: (id: string) => void;
+    onCloseTab: (id: string) => void;
+    onOpenFiles: () => void;
+    onOpenSample: () => void;
+    onOpenTools: (tab?: 'merge' | 'split' | 'compress' | 'export') => void;
+    onOpenEditStudio: () => void;
+    onOpenConvert: () => void;
+    onOpenCompare: () => void;
+    onOpenBatch: () => void;
+    onOpenCertSign: () => void;
+    onOpenUpdates: () => void;
+    onOpenForms: () => void;
+    onOpenSignature: () => void;
+    onOpenProtect: (tab?: 'encrypt' | 'redact' | 'ocr') => void;
+    onOpenMetadata: () => void;
+    onOpenSearch: () => void;
+    onOpenPalette: () => void;
+    onCycleFilter: () => void;
+    onToggleTheme: () => void;
+    onSave: () => void;
+    onSaveAs: () => void;
+    onPrint: () => void;
+    onStartTour: () => void;
+    onOpenSettings: () => void;
+  }
+
+  let {
+    tabs,
+    activeTab,
+    showingHome,
+    theme,
+    readingFilter,
+    saving = false,
+    onGoHome,
+    onSelectTab,
+    onCloseTab,
+    onOpenFiles,
+    onOpenSample,
+    onOpenTools,
+    onOpenEditStudio,
+    onOpenConvert,
+    onOpenCompare,
+    onOpenBatch,
+    onOpenCertSign,
+    onOpenUpdates,
+    onOpenForms,
+    onOpenSignature,
+    onOpenProtect,
+    onOpenMetadata,
+    onOpenSearch,
+    onOpenPalette,
+    onCycleFilter,
+    onToggleTheme,
+    onSave,
+    onSaveAs,
+    onPrint,
+    onStartTour,
+    onOpenSettings,
+  }: Props = $props();
+
+  let menuOpen = $state(false);
+  let isMaximized = $state(false);
+
+  $effect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    (async () => {
+      try {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        const win = getCurrentWindow();
+        isMaximized = await win.isMaximized();
+        unlisten = await win.onResized(async () => {
+          isMaximized = await win.isMaximized();
+        });
+      } catch {
+        // ignore outside Tauri
+      }
+    })();
+    return () => {
+      if (unlisten) unlisten();
+    };
+  });
+
+  function filterLabel(filter: ReadingFilter): string {
+    if (filter === 'sepia') return $t.filterSepia;
+    if (filter === 'soft-invert') return $t.filterSoftInvert;
+    return $t.filterOriginal;
+  }
+
+  async function handleMinimize() {
+    if (!isTauri()) return;
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().minimize();
+  }
+
+  async function handleToggleMaximize() {
+    if (!isTauri()) return;
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    const win = getCurrentWindow();
+    await win.toggleMaximize();
+    isMaximized = await win.isMaximized();
+  }
+
+  async function handleCloseWindow() {
+    if (!isTauri()) return;
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().close();
+  }
+
+  async function handleStartDrag(event: MouseEvent) {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, input, a, [role="tab"]')) return;
+    if (!isTauri()) return;
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().startDragging();
+    } catch {
+      // ignore
+    }
+  }
+
+  function runMenuAction(fn: () => void) {
+    menuOpen = false;
+    fn();
+  }
+</script>
+
+<svelte:window
+  onclick={(e) => {
+    const target = e.target as HTMLElement | null;
+    if (menuOpen && !target?.closest('[data-menu-root]')) {
+      menuOpen = false;
+    }
+  }}
+/>
+
+<header class="shrink-0 select-none border-b border-line bg-surface">
+  <!-- Row 1: Acrobat-style Custom Frameless Titlebar + Integrated PDF Tab Strip -->
+  <div
+    role="presentation"
+    class="flex h-[36px] items-center gap-1 border-b border-line/70 pl-1.5 pr-0"
+    data-tauri-drag-region
+    onmousedown={handleStartDrag}
+    ondblclick={(e) => {
+      if (!(e.target as HTMLElement | null)?.closest('button, [role="tab"]')) {
+        void handleToggleMaximize();
+      }
+    }}
+  >
+    <!-- Menu dropdown -->
+    <div class="relative shrink-0" data-menu-root>
+      <button
+        type="button"
+        onclick={() => (menuOpen = !menuOpen)}
+        class="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium text-ink transition-colors hover:bg-subtle"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+      >
+        <Menu size={14} strokeWidth={1.9} />
+        <span>{$t.menu}</span>
+      </button>
+
+      {#if menuOpen}
+        <div
+          role="menu"
+          class="absolute left-0 top-8 z-50 w-56 rounded-[2px] border border-line bg-surface py-1 text-xs shadow-popover"
+        >
+          <button type="button" onclick={() => runMenuAction(onOpenFiles)} class="flex w-full items-center justify-between px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <span class="flex items-center gap-2"><FolderOpen size={13} /> {$t.openPdf}</span>
+            <kbd class="font-mono text-[10px] text-ink-muted">Ctrl+O</kbd>
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenSample)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <FilePlus2 size={13} /> {$t.openSample}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onGoHome)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Home size={13} /> {$t.home}
+          </button>
+          <div class="my-1 h-px bg-line"></div>
+          <button type="button" disabled={!activeTab} onclick={() => runMenuAction(onSave)} class="flex w-full items-center justify-between px-3 py-1.5 text-left text-ink hover:bg-subtle disabled:opacity-40">
+            <span class="flex items-center gap-2"><Save size={13} /> {$t.save}</span>
+            <kbd class="font-mono text-[10px] text-ink-muted">Ctrl+S</kbd>
+          </button>
+          <button type="button" disabled={!activeTab} onclick={() => runMenuAction(onSaveAs)} class="flex w-full items-center justify-between px-3 py-1.5 text-left text-ink hover:bg-subtle disabled:opacity-40">
+            <span class="flex items-center gap-2"><Save size={13} /> {$t.saveAs}</span>
+            <kbd class="font-mono text-[10px] text-ink-muted">Ctrl+⇧+S</kbd>
+          </button>
+          <button type="button" disabled={!activeTab} onclick={() => runMenuAction(onPrint)} class="flex w-full items-center justify-between px-3 py-1.5 text-left text-ink hover:bg-subtle disabled:opacity-40">
+            <span class="flex items-center gap-2"><Printer size={13} /> {$t.print}</span>
+            <kbd class="font-mono text-[10px] text-ink-muted">Ctrl+P</kbd>
+          </button>
+          <div class="my-1 h-px bg-line"></div>
+          <button type="button" onclick={() => runMenuAction(() => onOpenTools('compress'))} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <FileArchive size={13} /> {$t.tabCompress}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenForms)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <ClipboardList size={13} /> {$t.ribbonForms}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenSignature)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <FileSignature size={13} /> {$t.ribbonSign}
+          </button>
+          <button type="button" onclick={() => runMenuAction(() => onOpenProtect('encrypt'))} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Shield size={13} /> {$t.tabEncrypt}
+          </button>
+          <button type="button" onclick={() => runMenuAction(() => onOpenProtect('ocr'))} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <ScanText size={13} /> {$t.tabOcr}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenCompare)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <GitCompare size={13} /> {$t.ribbonCompare}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenBatch)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Layers3 size={13} /> {$t.batchTitle}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenCertSign)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Award size={13} /> {$t.ribbonCertSign}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenUpdates)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <RefreshCw size={13} /> {$t.checkUpdates}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onStartTour)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Sparkles size={13} /> {$t.guidedTour}
+          </button>
+          <div class="my-1 h-px bg-line"></div>
+          <button type="button" onclick={() => runMenuAction(onToggleTheme)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            {#if theme === 'dark'}<Sun size={13} />{:else}<Moon size={13} />{/if}
+            {theme === 'dark' ? $t.themeLight : $t.themeDark}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenSettings)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Settings size={13} /> {$t.settings}
+          </button>
+        </div>
+      {/if}
+    </div>
+
+    <!-- Home button -->
+    <button
+      type="button"
+      onclick={onGoHome}
+      class={[
+        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors',
+        showingHome ? 'bg-subtle text-ink' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+      ].join(' ')}
+      title={$t.home}
+      aria-label={$t.home}
+    >
+      <Home size={14} strokeWidth={1.9} />
+    </button>
+
+    <!-- Brand icon (compact) -->
+    <img
+      src="/brand/logo-mark.svg"
+      alt="PDFCake"
+      class="mx-1 h-4 w-4 shrink-0"
+      draggable="false"
+    />
+
+    <!-- Integrated PDF Tabs right inside the custom titlebar -->
+    <div
+      data-tour="titlebar-tabs"
+      class="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto pt-1 [scrollbar-width:none]"
+      role="tablist"
+      aria-label="Open documents"
+      data-tauri-drag-region
+    >
+      {#each tabs as tab (tab.id)}
+        {@const isActive = !showingHome && activeTab?.id === tab.id}
+        <div
+          class={[
+            'group flex h-[30px] max-w-[210px] shrink-0 items-center gap-1.5 rounded-none border border-b-0 px-2.5 text-xs transition-colors',
+            isActive
+              ? 'border-line bg-canvas font-medium text-ink'
+              : 'border-transparent bg-transparent text-ink-muted hover:bg-subtle/70 hover:text-ink',
+          ].join(' ')}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onclick={() => onSelectTab(tab.id)}
+            class="min-w-0 flex-1 truncate text-left"
+            title={tab.title}
+          >
+            {tab.title}
+          </button>
+          {#if tab.dirty}
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" title={$t.unsavedChanges}></span>
+          {/if}
+          <button
+            type="button"
+            onclick={() => onCloseTab(tab.id)}
+            class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-70 hover:bg-subtle hover:text-ink hover:opacity-100"
+            aria-label={`${$t.closeTab} ${tab.title}`}
+            title={$t.closeTab}
+          >
+            <X size={11} strokeWidth={2.1} />
+          </button>
+        </div>
+      {/each}
+
+      <button
+        type="button"
+        onclick={onOpenFiles}
+        class="mb-0.5 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-[2px] border border-line/70 bg-canvas/50 px-2 text-[11px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        title={`${$t.newTabTooltip} (Ctrl+O)`}
+        aria-label={$t.openPdf}
+      >
+        <Plus size={12} strokeWidth={2.1} />
+        <span class="hidden sm:inline">{$t.openPdf}</span>
+      </button>
+
+      <!-- Draggable empty spacer -->
+      <div class="h-7 min-w-[24px] flex-1" data-tauri-drag-region></div>
+    </div>
+
+    <!-- Right utility toggles + custom Acrobat-style window controls (deduplicated) -->
+    <div class="flex shrink-0 items-center gap-0.5">
+      <button
+        type="button"
+        onclick={onToggleTheme}
+        class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        title={theme === 'dark' ? $t.themeLight : $t.themeDark}
+        aria-label={$t.toggleTheme}
+      >
+        {#if theme === 'dark'}<Sun size={13} strokeWidth={1.8} />{:else}<Moon size={13} strokeWidth={1.8} />{/if}
+      </button>
+
+      <button
+        type="button"
+        onclick={onOpenSettings}
+        class="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        title={$t.settings}
+        aria-label={$t.settings}
+      >
+        <Settings size={13} strokeWidth={1.8} />
+      </button>
+
+      <!-- Custom Frameless Window Controls -->
+      <div class="flex h-[36px] items-center border-l border-line/60">
+        <button
+          type="button"
+          onclick={() => void handleMinimize()}
+          class="inline-flex h-full w-10 items-center justify-center text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+          title={$t.winMinimize}
+          aria-label={$t.winMinimize}
+        >
+          <Minus size={13} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          onclick={() => void handleToggleMaximize()}
+          class="inline-flex h-full w-10 items-center justify-center text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+          title={isMaximized ? $t.winRestore : $t.winMaximize}
+          aria-label={isMaximized ? $t.winRestore : $t.winMaximize}
+        >
+          {#if isMaximized}
+            <Copy size={11} strokeWidth={1.75} />
+          {:else}
+            <Square size={11} strokeWidth={1.75} />
+          {/if}
+        </button>
+        <button
+          type="button"
+          onclick={() => void handleCloseWindow()}
+          class="inline-flex h-full w-11 items-center justify-center text-ink-muted transition-colors hover:bg-[#c42b1c] hover:text-white"
+          title={$t.winClose}
+          aria-label={$t.winClose}
+        >
+          <X size={14} strokeWidth={1.75} />
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: Acrobat-style Action Ribbon -->
+  <div class="flex h-[38px] items-center justify-between gap-2 bg-surface px-2.5">
+    <nav data-tour="ribbon-tools" class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" aria-label="PDF tools">
+      <button
+        type="button"
+        onclick={() => onOpenTools('merge')}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink transition-colors hover:bg-subtle"
+      >
+        <Layers size={13} strokeWidth={1.8} class="text-accent" />
+        <span>{$t.allTools}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenEditStudio}
+        disabled={!activeTab}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+      >
+        <FileEdit size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonEdit}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenConvert}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+      >
+        <FileArchive size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonConvert}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenCompare}
+        disabled={!activeTab}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+      >
+        <GitCompare size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonCompare}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenBatch}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+      >
+        <Layers3 size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonBatch}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenCertSign}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        title={$t.signCertTitle}
+      >
+        <Award size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonCertSign}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenSignature}
+        disabled={!activeTab}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+      >
+        <PenTool size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonSign}</span>
+      </button>
+      <button
+        type="button"
+        onclick={() => onOpenProtect('encrypt')}
+        disabled={!activeTab}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+      >
+        <Shield size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonProtect}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenForms}
+        disabled={!activeTab}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+      >
+        <ClipboardList size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonForms}</span>
+      </button>
+    </nav>
+
+    <div class="flex shrink-0 items-center gap-1.5">
+      <button
+        type="button"
+        data-tour="command-palette"
+        onclick={() => (activeTab ? onOpenSearch() : onOpenPalette())}
+        class="hidden h-7 items-center gap-2 rounded-[2px] border border-line bg-canvas px-3 text-xs text-ink-muted transition-colors hover:border-ink-muted/50 hover:text-ink md:inline-flex"
+        title={`${$t.findTextOrTools} (Ctrl+K / Ctrl+F)`}
+      >
+        <span>{$t.findTextOrTools}</span>
+        <Search size={12} strokeWidth={2} />
+      </button>
+
+      <button
+        type="button"
+        onclick={onCycleFilter}
+        class={[
+          'inline-flex h-7 items-center gap-1 rounded px-2 text-xs transition-colors',
+          readingFilter !== 'original'
+            ? 'bg-accent-soft font-medium text-accent'
+            : 'text-ink-muted hover:bg-subtle hover:text-ink',
+        ].join(' ')}
+        title={`${$t.readingFilter}: ${filterLabel(readingFilter)} (Shift+I)`}
+        aria-label={`${$t.readingFilter}: ${filterLabel(readingFilter)}`}
+      >
+        <Eye size={14} strokeWidth={1.8} />
+        <span class="hidden text-[11px] lg:inline">
+          {readingFilter === 'original'
+            ? ''
+            : readingFilter === 'sepia'
+              ? 'Sepia'
+              : 'Invert'}
+        </span>
+      </button>
+
+      {#if activeTab}
+        <button
+          type="button"
+          onclick={onOpenMetadata}
+          class="inline-flex h-7 w-7 items-center justify-center rounded text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+          title={$t.metadata}
+          aria-label={$t.metadata}
+        >
+          <Info size={14} strokeWidth={1.8} />
+        </button>
+
+        <button
+          type="button"
+          onclick={onPrint}
+          class="inline-flex h-7 w-7 items-center justify-center rounded text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+          title={`${$t.print} (Ctrl+P)`}
+          aria-label={$t.print}
+        >
+          <Printer size={14} strokeWidth={1.8} />
+        </button>
+
+        <button
+          type="button"
+          onclick={onSave}
+          disabled={saving}
+          class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[2px] bg-accent-solid px-3.5 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-60"
+          title={`${$t.save} (Ctrl+S)`}
+        >
+          <Save size={12} strokeWidth={2} />
+          <span>{$t.save}</span>
+        </button>
+      {/if}
+    </div>
+  </div>
+</header>
