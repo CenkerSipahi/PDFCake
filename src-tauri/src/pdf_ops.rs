@@ -1,9 +1,13 @@
+use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+use lopdf::encryption::{EncryptionState, EncryptionVersion, Permissions};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
@@ -37,6 +41,21 @@ pub struct PdfMetadata {
     pub creator: Option<String>,
     pub producer: Option<String>,
     pub page_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompressResult {
+    pub original_bytes: u64,
+    pub compressed_bytes: u64,
+    pub saved_percent: f64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrResult {
+    pub text: String,
+    pub engine: String,
 }
 
 fn has_pdf_extension(path: &Path) -> bool {
@@ -533,13 +552,7 @@ fn get_metadata_core(in_path: &Path) -> Result<PdfMetadata, String> {
     })
 }
 
-fn strip_metadata_core(
-    in_path: &Path,
-    out_path: &Path,
-    output_path: String,
-) -> Result<PdfOpResult, String> {
-    let mut doc = load_pdf(in_path)?;
-
+fn strip_metadata_from_doc(doc: &mut Document) {
     let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
     doc.trailer.remove(b"Info");
 
@@ -555,6 +568,15 @@ fn strip_metadata_core(
             page_dict.remove(b"Metadata");
         }
     }
+}
+
+fn strip_metadata_core(
+    in_path: &Path,
+    out_path: &Path,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    let mut doc = load_pdf(in_path)?;
+    strip_metadata_from_doc(&mut doc);
 
     doc.prune_objects();
     doc.renumber_objects();
@@ -569,6 +591,132 @@ fn strip_metadata_core(
         page_count,
         bytes_written,
     })
+}
+
+fn compress_pdf_core(
+    in_path: &Path,
+    out_path: &Path,
+    profile: &str,
+) -> Result<CompressResult, String> {
+    let normalized = profile.trim().to_ascii_lowercase();
+    if !matches!(normalized.as_str(), "web" | "balanced" | "print") {
+        return Err(format!("Unsupported compression profile: '{profile}'"));
+    }
+
+    let original_bytes = fs::metadata(in_path)
+        .map(|m| m.len())
+        .map_err(|e| format!("Failed to stat input PDF '{}': {e}", in_path.display()))?;
+
+    let mut doc = load_pdf(in_path)?;
+    if normalized == "web" {
+        strip_metadata_from_doc(&mut doc);
+    }
+
+    doc.prune_objects();
+    doc.delete_zero_length_streams();
+    doc.renumber_objects();
+    doc.compress();
+
+    let compressed_bytes = save_atomically(&mut doc, out_path)?;
+    let saved_percent = if original_bytes > 0 && compressed_bytes < original_bytes {
+        (((original_bytes - compressed_bytes) as f64 / original_bytes as f64) * 1000.0).round() / 10.0
+    } else {
+        0.0
+    };
+
+    Ok(CompressResult {
+        original_bytes,
+        compressed_bytes,
+        saved_percent,
+    })
+}
+
+fn encrypt_pdf_core(
+    in_path: &Path,
+    out_path: &Path,
+    user_password: &str,
+    owner_password: &str,
+) -> Result<(), String> {
+    if user_password.trim().is_empty() {
+        return Err("User password must not be empty".to_string());
+    }
+    let effective_owner = if owner_password.trim().is_empty() {
+        user_password
+    } else {
+        owner_password
+    };
+
+    let mut doc = load_pdf(in_path)?;
+    if doc.version.as_str() < "1.7" {
+        doc.version = "1.7".to_string();
+    }
+
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|e| format!("Failed to generate encryption key: {e}"))?;
+
+    if doc.trailer.get(b"ID").is_err() {
+        let mut id_bytes = [0u8; 16];
+        getrandom::fill(&mut id_bytes)
+            .map_err(|e| format!("Failed to generate PDF document ID: {e}"))?;
+        let id_obj = Object::String(id_bytes.to_vec(), lopdf::StringFormat::Hexadecimal);
+        doc.trailer
+            .set(b"ID", Object::Array(vec![id_obj.clone(), id_obj]));
+    }
+
+    let mut crypt_filters: BTreeMap<Vec<u8>, Arc<dyn CryptFilter>> = BTreeMap::new();
+    crypt_filters.insert(b"StdCF".to_vec(), Arc::new(Aes256CryptFilter));
+
+    let state = EncryptionState::try_from(EncryptionVersion::V5 {
+        encrypt_metadata: true,
+        crypt_filters,
+        file_encryption_key: &key,
+        stream_filter: b"StdCF".to_vec(),
+        string_filter: b"StdCF".to_vec(),
+        owner_password: effective_owner,
+        user_password,
+        permissions: Permissions::default(),
+    })
+    .map_err(|e| format!("Failed to initialize AES-256 encryption state: {e}"))?;
+
+    doc.encrypt(&state)
+        .map_err(|e| format!("Failed to encrypt PDF: {e}"))?;
+
+    let _ = save_atomically(&mut doc, out_path)?;
+    Ok(())
+}
+
+fn decrypt_pdf_core(in_path: &Path, out_path: &Path, password: &str) -> Result<(), String> {
+    let probe = Document::load(in_path)
+        .map_err(|e| format!("Failed to load PDF '{}': {e}", in_path.display()))?;
+
+    if !probe.is_encrypted() {
+        return Err("PDF is not encrypted".to_string());
+    }
+
+    let mut doc = Document::load_with_password(in_path, password).map_err(|e| {
+        let msg = e.to_string();
+        let lower = msg.to_ascii_lowercase();
+        if lower.contains("password") || lower.contains("invalidpassword") || lower.contains("incorrect") {
+            "Incorrect password".to_string()
+        } else {
+            format!("Failed to decrypt PDF: {msg}")
+        }
+    })?;
+
+    if doc.is_encrypted() {
+        doc.decrypt(password).map_err(|e| {
+            let msg = e.to_string();
+            if msg.to_ascii_lowercase().contains("password") {
+                "Incorrect password".to_string()
+            } else {
+                format!("Failed to decrypt PDF: {msg}")
+            }
+        })?;
+    }
+
+    doc.renumber_objects();
+    let _ = save_atomically(&mut doc, out_path)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -643,6 +791,100 @@ pub fn strip_metadata(
     ensure_scope_allowed(&app, &out_path, "Output path")?;
 
     strip_metadata_core(&in_path, &out_path, output_path)
+}
+
+#[tauri::command]
+pub fn compress_pdf(
+    app: AppHandle,
+    input_path: String,
+    output_path: String,
+    profile: String,
+) -> Result<CompressResult, String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+
+    compress_pdf_core(&in_path, &out_path, &profile)
+}
+
+#[tauri::command]
+pub fn encrypt_pdf(
+    app: AppHandle,
+    input_path: String,
+    output_path: String,
+    user_password: String,
+    owner_password: String,
+) -> Result<(), String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+
+    encrypt_pdf_core(&in_path, &out_path, &user_password, &owner_password)
+}
+
+#[tauri::command]
+pub fn decrypt_pdf(
+    app: AppHandle,
+    input_path: String,
+    output_path: String,
+    password: String,
+) -> Result<(), String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+
+    decrypt_pdf_core(&in_path, &out_path, &password)
+}
+
+#[tauri::command]
+pub fn run_ocr_local(png_bytes: Vec<u8>, lang: String) -> Result<OcrResult, String> {
+    let safe_lang = match lang.trim() {
+        "eng" => "eng",
+        "tur" => "tur",
+        "tur+eng" | "eng+tur" => "tur+eng",
+        _ => return Err(format!("Unsupported OCR language: '{lang}'")),
+    };
+    if png_bytes.is_empty() {
+        return Err("OCR image input is empty".to_string());
+    }
+
+    let tmp_dir = std::env::temp_dir();
+    let (tmp_path, mut tmp_file) = create_unique_temp_file(&tmp_dir, "pdfcake_ocr.png")?;
+    if let Err(e) = tmp_file.write_all(&png_bytes).and_then(|_| tmp_file.flush()) {
+        drop(tmp_file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write temporary OCR image: {e}"));
+    }
+    drop(tmp_file);
+
+    let output = Command::new("tesseract")
+        .arg(&tmp_path)
+        .arg("stdout")
+        .arg("-l")
+        .arg(safe_lang)
+        .arg("--oem")
+        .arg("1")
+        .arg("--psm")
+        .arg("3")
+        .output();
+
+    let _ = fs::remove_file(&tmp_path);
+
+    match output {
+        Ok(out) if out.status.success() => Ok(OcrResult {
+            text: String::from_utf8_lossy(&out.stdout).trim().to_string(),
+            engine: "tesseract-cli".to_string(),
+        }),
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            Err(format!("Tesseract OCR failed: {}", stderr.trim()))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("TESSERACT_NOT_FOUND".to_string()),
+        Err(e) => Err(format!("Failed to run tesseract: {e}")),
+    }
 }
 
 #[cfg(test)]
@@ -923,5 +1165,64 @@ mod tests {
 
         assert!(validate_input_path(&link_in).is_err());
         assert!(validate_output_path(&link_out).is_err());
+    }
+
+    #[test]
+    fn compresses_pdf_profiles_and_strips_web_metadata() {
+        let dir = TestDir::new("compress");
+        let src = dir.path("src.pdf");
+        let out_web = dir.path("out_web.pdf");
+        let out_bal = dir.path("out_bal.pdf");
+        write_synthetic_pdf(&src, 3, true);
+
+        let in_path = validate_input_path(&src).expect("valid src");
+        let web_path = validate_output_path(&out_web).expect("valid web out");
+        let bal_path = validate_output_path(&out_bal).expect("valid bal out");
+
+        let res_web = compress_pdf_core(&in_path, &web_path, "web").expect("web compress failed");
+        assert!(res_web.original_bytes > 0);
+        assert!(res_web.compressed_bytes > 0);
+
+        let web_meta = get_metadata_core(&web_path).expect("metadata check failed");
+        assert_eq!(web_meta.title, None);
+        assert_eq!(web_meta.page_count, 3);
+
+        let res_bal =
+            compress_pdf_core(&in_path, &bal_path, "balanced").expect("balanced compress failed");
+        assert!(res_bal.compressed_bytes > 0);
+        let bal_meta = get_metadata_core(&bal_path).expect("metadata check failed");
+        assert_eq!(bal_meta.title.as_deref(), Some("PDFCake Spec"));
+
+        assert!(compress_pdf_core(&in_path, &bal_path, "ultra").is_err());
+    }
+
+    #[test]
+    fn encrypts_and_decrypts_aes256_round_trip() {
+        let dir = TestDir::new("aes256");
+        let src = dir.path("plain.pdf");
+        let enc = dir.path("encrypted.pdf");
+        let dec = dir.path("decrypted.pdf");
+        let bad_dec = dir.path("bad_decrypted.pdf");
+        write_synthetic_pdf(&src, 2, true);
+
+        let in_path = validate_input_path(&src).expect("valid src");
+        let enc_path = validate_output_path(&enc).expect("valid enc");
+        let dec_path = validate_output_path(&dec).expect("valid dec");
+        let bad_path = validate_output_path(&bad_dec).expect("valid bad_dec");
+
+        encrypt_pdf_core(&in_path, &enc_path, "cake-user-123", "cake-owner-456")
+            .expect("encrypt failed");
+
+        let encrypted_doc = Document::load(&enc).expect("failed to load encrypted PDF");
+        assert!(encrypted_doc.is_encrypted());
+
+        let wrong_err = decrypt_pdf_core(&enc_path, &bad_path, "wrong-password");
+        assert!(wrong_err.is_err());
+
+        decrypt_pdf_core(&enc_path, &dec_path, "cake-user-123").expect("decrypt failed");
+        let decrypted_doc = Document::load(&dec).expect("failed to load decrypted PDF");
+        assert!(!decrypted_doc.is_encrypted());
+        assert_eq!(decrypted_doc.get_pages().len(), 2);
+        assert!(page_text_marker(&decrypted_doc, 1).contains("Page 1"));
     }
 }

@@ -9,19 +9,25 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.1.1-1F242D.svg" alt="Version 0.1.1" />
+  <img src="https://img.shields.io/badge/Version-0.2.0-1F242D.svg" alt="Version 0.2.0" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
 
 ---
 
-## Documentation Hub / Dokümantasyon
+<p align="center">
+  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.2.0 walkthrough demo" width="840" />
+</p>
 
-| Language | How It Works | Features | Marketing & Launch Kit |
-| :--- | :--- | :--- | :--- |
-| **English** | [How It Works](docs/en/HOW_IT_WORKS.md) | [Features](docs/en/FEATURES.md) | [Marketing](docs/en/MARKETING.md) |
-| **Türkçe** | [Nasıl Çalışır?](docs/tr/NASIL_CALISIR.md) | [Özellikler](docs/tr/OZELLIKLER.md) | [Pazarlama](docs/tr/PAZARLAMA.md) |
+---
+
+## Documentation Hub / Dokümantasyon (PDF)
+
+| Language | How It Works | Features | Marketing & Launch Kit | Acrobat Comparison |
+| :--- | :--- | :--- | :--- | :--- |
+| **English** | [HOW_IT_WORKS.pdf](docs/en/HOW_IT_WORKS.pdf) | [FEATURES.pdf](docs/en/FEATURES.pdf) | [MARKETING.pdf](docs/en/MARKETING.pdf) | [ACROBAT_COMPARISON.pdf](docs/en/ACROBAT_COMPARISON.pdf) |
+| **Türkçe** | [NASIL_CALISIR.pdf](docs/tr/NASIL_CALISIR.pdf) | [OZELLIKLER.pdf](docs/tr/OZELLIKLER.pdf) | [PAZARLAMA.pdf](docs/tr/PAZARLAMA.pdf) | [ACROBAT_KARSILASTIRMA.pdf](docs/tr/ACROBAT_KARSILASTIRMA.pdf) |
 
 - [Changelog & Release History](CHANGELOG.md)
 - [Third-Party Notices & License Audit](THIRD_PARTY_NOTICES.md)
@@ -60,8 +66,10 @@ PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](publi
 | ![PDFCake Warm Paper Light theme reader](docs/assets/light-reader.png) | ![PDFCake Charcoal Dark theme with Soft invert reading filter](docs/assets/dark-soft-invert.png) |
 | **Warm Sepia + Inline Search (`Ctrl+F`)** | **Command Palette (`Ctrl+K`)** |
 | ![PDFCake Warm sepia reading filter with inline search bar showing 1/9 matches](docs/assets/warm-sepia-search.png) | ![PDFCake Command Palette overlay in dark theme](docs/assets/command-palette.png) |
+| **Protect, Redact & Offline OCR Modal** | **Demo Walkthrough (GIF)** |
+| ![PDFCake Protect Redact and OCR modal](docs/assets/tools-protect.png) | ![PDFCake animated walkthrough](docs/assets/pdfcake-demo.gif) |
 
-*Captured at `1280×820` running the built `pdfcake-sample-guide.pdf` document.*
+*Captured at `1280×820` running the built `v0.2.0` Acrobat-style interface.*
 
 ---
 
@@ -75,7 +83,11 @@ PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](publi
 - **Page & Document Studio:** Merge multiple PDFs, split/extract ranges (`1-3, 5, 7-9`), rotate pages in 90° increments, delete pages, drag-and-drop reorder thumbnails, and export individual pages as `PNG` or `JPEG` (`1x`, `1.5x`, `2x`, `3x`).
 - **Metadata Inspection & Stripping:** View PDF Info fields (`Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, page count) and strip both trailer `Info` and XMP `Metadata` streams into a clean copy.
 
-See [Features (EN)](docs/en/FEATURES.md) or [Özellikler (TR)](docs/tr/OZELLIKLER.md) for the complete reference.
+- **Acrobat-Style Frameless UI:** Custom 2-row titlebar with integrated PDF tabs, Menu dropdown, Home / Recent Files dashboard, custom Minimize/Maximize/Close window controls, floating left quick-tools rail, right utility rail, and smooth **`Ctrl + Mouse Wheel`** zoom.
+- **Compression, Forms & E-Sign:** Optimize PDFs (`Web` / `Balanced` / `Print` profiles), inspect/fill/flatten AcroForm fields, and stamp reusable Draw/Type/PNG signatures.
+- **AES-256 Lock, True Redaction & Offline OCR:** Native Rust `AES-256 (V5/R6)` encryption/decryption with password prompt on open, permanent 2× DPI raster redaction overwriting only marked pages, and offline Turkish/English OCR (`tesseract` CLI + `tesseract.js` fallback) with searchable text layer embedding.
+
+See [FEATURES.pdf (EN)](docs/en/FEATURES.pdf), [OZELLIKLER.pdf (TR)](docs/tr/OZELLIKLER.pdf), or [ACROBAT_KARSILASTIRMA.pdf (TR)](docs/tr/ACROBAT_KARSILASTIRMA.pdf) for the complete reference.
 
 ---
 

@@ -1,18 +1,26 @@
 <script lang="ts">
   import {
+    ClipboardList,
     CornerDownLeft,
+    Eraser,
     Eye,
+    FileArchive,
     FilePlus2,
     FolderOpen,
+    Home,
     Image,
     Info,
     Languages,
     Layers,
     Moon,
+    PenTool,
+    Printer,
     RotateCw,
     Save,
+    ScanText,
     Scissors,
     Search,
+    Shield,
     ShieldOff,
     X,
   } from 'lucide-svelte';
@@ -21,8 +29,15 @@
   export type CommandId =
     | 'open'
     | 'open-sample'
+    | 'home'
     | 'merge'
     | 'split'
+    | 'compress'
+    | 'forms'
+    | 'signature'
+    | 'protect'
+    | 'redact'
+    | 'ocr'
     | 'export-image'
     | 'metadata'
     | 'strip-metadata'
@@ -32,6 +47,7 @@
     | 'toggle-lang'
     | 'save'
     | 'save-as'
+    | 'print'
     | 'close-tab';
 
   interface Props {
@@ -60,10 +76,18 @@
   const allCommands = $derived<PaletteItem[]>([
     { id: 'open', label: $t.cmdOpen, shortcut: 'Ctrl+O', icon: FolderOpen },
     { id: 'open-sample', label: $t.cmdOpenSample, icon: FilePlus2 },
+    { id: 'home', label: $t.cmdHome, icon: Home },
     { id: 'save', label: $t.cmdSave, shortcut: 'Ctrl+S', requiresDoc: true, icon: Save },
     { id: 'save-as', label: $t.cmdSaveAs, requiresDoc: true, icon: Save },
+    { id: 'print', label: $t.cmdPrint, shortcut: 'Ctrl+P', requiresDoc: true, icon: Printer },
     { id: 'merge', label: $t.cmdMerge, icon: Layers },
     { id: 'split', label: $t.cmdSplit, requiresDoc: true, icon: Scissors },
+    { id: 'compress', label: $t.cmdCompress, requiresDoc: true, icon: FileArchive },
+    { id: 'forms', label: $t.cmdForms, requiresDoc: true, icon: ClipboardList },
+    { id: 'signature', label: $t.cmdSignature, requiresDoc: true, icon: PenTool },
+    { id: 'protect', label: $t.cmdProtect, requiresDoc: true, icon: Shield },
+    { id: 'redact', label: $t.cmdRedact, requiresDoc: true, icon: Eraser },
+    { id: 'ocr', label: $t.cmdOcr, requiresDoc: true, icon: ScanText },
     { id: 'export-image', label: $t.cmdExportImage, requiresDoc: true, icon: Image },
     { id: 'metadata', label: $t.cmdMetadata, requiresDoc: true, icon: Info },
     { id: 'strip-metadata', label: $t.cmdStripMetadata, requiresDoc: true, icon: ShieldOff },

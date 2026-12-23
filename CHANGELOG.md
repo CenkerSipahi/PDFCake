@@ -17,6 +17,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.0] — Acrobat-Style Frameless UI, Security Suite, Offline OCR & PDF Docs
+
+### Added
+
+- **Adobe Acrobat-Inspired Frameless Shell:** Disabled OS titlebar (`decorations: false`) and replaced it with a 2-row custom header integrating `Menu` dropdown, `Home` button, open PDF tabs, draggable spacer, custom Minimize / Maximize / Close window controls, and an Action Ribbon (`All Tools`, `Edit`, `Convert`, `E-Sign`, `Protect`, `Forms`).
+- **Floating Rails & `Ctrl + Wheel` Zoom:** Slim floating left quick-tools rail (Select, Highlight, Note, Draw, Text, Signature, Redact, Undo, Clear), right utility rail (page counter/arrows, rotate, fit width, zoom controls), and smooth non-passive `Ctrl + Mouse Wheel` zoom (`40%–300%`).
+- **Home / Recent Files Dashboard & Session Restore:** Tracks up to 12 recent files and previous open tab paths locally (`src/lib/storage.ts`).
+- **PDF Compression Profiles:** Native Rust `compress_pdf` + `pdf-lib` fallback (`Web` / `Balanced` / `Print`) reporting byte savings percentage.
+- **AcroForm Filling & Flatten:** `FormsModal.svelte` backed by `inspectFormFields` and `fillFormFields` (Text, Checkbox, Dropdown, Radio) with optional permanent flattening.
+- **E-Sign Studio:** `SignatureModal.svelte` supporting Draw, Type, and PNG Upload signatures stored locally and stamped directly onto PDF pages.
+- **AES-256 Encryption / Decryption (PDF 2.0 V5/R6):** Native Rust `encrypt_pdf` & `decrypt_pdf` commands (`getrandom` CSPRNG keys + `lopdf 0.42` `Aes256CryptFilter` + `Document::load_with_password`) plus in-app password prompt when opening encrypted PDFs.
+- **True Permanent Redaction:** Marked pages are rasterized at 2× DPI onto an offscreen canvas with opaque `#000000` boxes permanently erasing underlying content; unmarked pages remain lossless.
+- **Offline Turkish & English OCR:** Local `tesseract` CLI command (`run_ocr_local`, sanitized allowlist) with `tesseract.js` fallback, copy button, and invisible searchable text layer embedding.
+- **Demo GIF & 8 Publication-Grade PDF Docs:** Looping `docs/assets/pdfcake-demo.gif` (`668 KB`), fresh `v0.2.0` screenshots, and EN/TR PDF editions of `HOW_IT_WORKS`/`NASIL_CALISIR`, `FEATURES`/`OZELLIKLER`, `MARKETING`/`PAZARLAMA`, and `ACROBAT_COMPARISON`/`ACROBAT_KARSILASTIRMA` with inline SVG architecture, installer, memory, and comparison charts.
+
+### Changed
+
+- Replaced the 6 Markdown doc copies under `docs/en/` and `docs/tr/` with generated `.pdf` editions.
+- Updated version to `0.2.0` across `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and `README.md`.
+
+### Verified
+
+- **Rust Unit Tests (`cargo test`):** `7 passed; 0 failed` on Windows (including `compresses_pdf_profiles_and_strips_web_metadata` and `encrypts_and_decrypts_aes256_round_trip`; `rejects_symlink_paths` runs on Unix via `#[cfg(unix)]`).
+- **Frontend Verification:** `svelte-check` (`0 errors`), `vitest run` (`10/10 passed`), and `vite build` clean.
+
+---
+
 ## [0.1.1] — Verified Release, Locked Dependencies & Screenshot Docs
 
 ### Added

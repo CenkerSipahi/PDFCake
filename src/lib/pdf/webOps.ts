@@ -1,5 +1,22 @@
-import { PDFDocument, PDFName, StandardFonts, degrees, rgb } from 'pdf-lib';
-import type { AnnotationItem, PagePlanItem, PdfMetadata } from '../types';
+import {
+  PDFCheckBox,
+  PDFDocument,
+  PDFDropdown,
+  PDFName,
+  PDFRadioGroup,
+  PDFTextField,
+  StandardFonts,
+  degrees,
+  rgb,
+} from 'pdf-lib';
+import type {
+  AnnotationItem,
+  CompressProfile,
+  CompressResult,
+  FormFieldInfo,
+  PagePlanItem,
+  PdfMetadata,
+} from '../types';
 
 function hexToRgbTuple(hex: string): [number, number, number] {
   const normalized = hex.replace('#', '').trim();
@@ -280,10 +297,215 @@ export async function savePdfWithAnnotations(
           color: rgb(0.12, 0.14, 0.18),
         });
       }
+    } else if (item.type === 'signature' && item.imageDataUrl) {
+      try {
+        const base64 = item.imageDataUrl.includes(',')
+          ? item.imageDataUrl.split(',')[1]
+          : item.imageDataUrl;
+        const bin = atob(base64);
+        const pngBytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) pngBytes[i] = bin.charCodeAt(i);
+        const pngImg = await doc.embedPng(pngBytes);
+        const sigW = Math.max(24, (item.width ?? 0.22) * width);
+        const sigH = Math.max(16, (item.height ?? 0.08) * height);
+        const sigX = item.x * width;
+        const sigY = height - item.y * height - sigH;
+        page.drawImage(pngImg, { x: sigX, y: sigY, width: sigW, height: sigH });
+      } catch {
+        // skip invalid signature image data
+      }
+    } else if (item.type === 'redact') {
+      const rectW = Math.max(8, (item.width ?? 0.2) * width);
+      const rectH = Math.max(8, (item.height ?? 0.03) * height);
+      const rectX = item.x * width;
+      const rectY = height - item.y * height - rectH;
+      page.drawRectangle({
+        x: rectX,
+        y: rectY,
+        width: rectW,
+        height: rectH,
+        color: rgb(0, 0, 0),
+        opacity: 1,
+        borderWidth: 0,
+      });
     }
   }
 
   return doc.save();
+}
+
+export async function compressPdfBytes(
+  bytes: Uint8Array,
+  profile: CompressProfile,
+): Promise<{ bytes: Uint8Array; result: CompressResult }> {
+  const originalBytes = bytes.byteLength;
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  if (profile === 'web') {
+    doc.setTitle('');
+    doc.setAuthor('');
+    doc.setSubject('');
+    doc.setKeywords([]);
+    doc.setCreator('');
+    doc.setProducer('');
+    doc.catalog.delete(PDFName.of('Metadata'));
+    for (const page of doc.getPages()) {
+      page.node.delete(PDFName.of('Metadata'));
+    }
+    doc.context.trailerInfo.Info = undefined;
+  }
+  const out = await doc.save({ useObjectStreams: profile !== 'print' });
+  const compressedBytes = out.byteLength;
+  const savedPercent =
+    originalBytes > 0 && compressedBytes < originalBytes
+      ? Math.round(((originalBytes - compressedBytes) / originalBytes) * 1000) / 10
+      : 0;
+  return {
+    bytes: out,
+    result: { originalBytes, compressedBytes, savedPercent },
+  };
+}
+
+export async function inspectFormFields(bytes: Uint8Array): Promise<FormFieldInfo[]> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  let fields;
+  try {
+    fields = doc.getForm().getFields();
+  } catch {
+    return [];
+  }
+  const results: FormFieldInfo[] = [];
+  for (const field of fields) {
+    const name = field.getName();
+    const readOnly = field.isReadOnly();
+    if (field instanceof PDFTextField) {
+      results.push({ name, type: 'text', value: field.getText() ?? '', readOnly });
+    } else if (field instanceof PDFCheckBox) {
+      results.push({ name, type: 'checkbox', value: field.isChecked(), readOnly });
+    } else if (field instanceof PDFDropdown) {
+      results.push({
+        name,
+        type: 'dropdown',
+        value: field.getSelected()[0] ?? '',
+        options: field.getOptions(),
+        readOnly,
+      });
+    } else if (field instanceof PDFRadioGroup) {
+      results.push({
+        name,
+        type: 'radio',
+        value: field.getSelected() ?? '',
+        options: field.getOptions(),
+        readOnly,
+      });
+    }
+  }
+  return results;
+}
+
+export async function fillFormFields(
+  bytes: Uint8Array,
+  values: Record<string, string | boolean>,
+  flatten = false,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const form = doc.getForm();
+  for (const [name, value] of Object.entries(values)) {
+    try {
+      const field = form.getField(name);
+      if (field.isReadOnly()) continue;
+      if (field instanceof PDFTextField && typeof value === 'string') {
+        field.setText(sanitizeForWinAnsi(value));
+      } else if (field instanceof PDFCheckBox && typeof value === 'boolean') {
+        if (value) field.check();
+        else field.uncheck();
+      } else if (field instanceof PDFDropdown && typeof value === 'string' && value) {
+        field.select(value);
+      } else if (field instanceof PDFRadioGroup && typeof value === 'string' && value) {
+        field.select(value);
+      }
+    } catch {
+      // skip missing/unsupported fields
+    }
+  }
+  if (flatten) {
+    form.flatten();
+  }
+  return doc.save();
+}
+
+export async function embedOcrTextLayer(
+  bytes: Uint8Array,
+  pageNum: number,
+  recognizedText: string,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const idx = pageNum - 1;
+  const pages = doc.getPages();
+  if (idx < 0 || idx >= pages.length) {
+    throw new Error(`Page ${pageNum} is out of bounds.`);
+  }
+  const page = pages[idx];
+  const { width, height } = page.getSize();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const lines = sanitizeForWinAnsi(recognizedText)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const maxLines = Math.min(lines.length, 120);
+  let y = height - 24;
+  for (let i = 0; i < maxLines && y > 16; i++) {
+    page.drawText(lines[i].slice(0, 120), {
+      x: 18,
+      y,
+      size: 9,
+      font,
+      color: rgb(0, 0, 0),
+      opacity: 0,
+      maxWidth: Math.max(40, width - 36),
+    });
+    y -= 11;
+  }
+  return doc.save();
+}
+
+/**
+ * Replaces ONLY pages containing 'redact' annotations with high-DPI flattened PNGs
+ * where black boxes are irreversibly rasterized over the pixels. Unredacted pages remain lossless.
+ */
+export async function applyPermanentRedaction(
+  sourceBytes: Uint8Array,
+  redactions: AnnotationItem[],
+  renderPageWithRedactions: (pageNum: number, pageRects: AnnotationItem[]) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
+  const byPage = new Map<number, AnnotationItem[]>();
+  for (const item of redactions) {
+    if (item.type !== 'redact') continue;
+    const list = byPage.get(item.page) ?? [];
+    list.push(item);
+    byPage.set(item.page, list);
+  }
+  if (byPage.size === 0) return sourceBytes;
+
+  const srcDoc = await PDFDocument.load(sourceBytes, { updateMetadata: false });
+  const outDoc = await PDFDocument.create();
+  const indices = srcDoc.getPageIndices();
+
+  for (const idx of indices) {
+    const pageNum = idx + 1;
+    const rects = byPage.get(pageNum);
+    if (!rects || rects.length === 0) {
+      const [copied] = await outDoc.copyPages(srcDoc, [idx]);
+      outDoc.addPage(copied);
+    } else {
+      const srcPage = srcDoc.getPage(idx);
+      const { width, height } = srcPage.getSize();
+      const pngBytes = await renderPageWithRedactions(pageNum, rects);
+      const img = await outDoc.embedPng(pngBytes);
+      const page = outDoc.addPage([width, height]);
+      page.drawImage(img, { x: 0, y: 0, width, height });
+    }
+  }
+  return outDoc.save();
 }
 
 export async function readPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata> {
@@ -325,7 +547,7 @@ export async function createSamplePdf(): Promise<Uint8Array> {
   doc.setAuthor('PDFCake Contributors');
   doc.setSubject('Sample multi-page document for reading, annotation, and page tools');
   doc.setKeywords(['pdfcake', 'sample', 'desktop', 'offline']);
-  doc.setCreator('PDFCake v0.1.0');
+  doc.setCreator('PDFCake v0.2.0');
   doc.setProducer('pdf-lib (MIT)');
 
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -550,7 +772,7 @@ export async function createSamplePdf(): Promise<Uint8Array> {
       thickness: 0.75,
       color: line,
     });
-    page.drawText('PDFCake v0.1.0  |  Local-first PDF studio', {
+    page.drawText('PDFCake v0.2.0  |  Local-first PDF studio', {
       x: marginX,
       y: 44,
       size: 9,

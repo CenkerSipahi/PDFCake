@@ -1,13 +1,17 @@
 <script lang="ts">
   import CommandPalette, { type CommandId } from './lib/components/CommandPalette.svelte';
+  import FormsModal from './lib/components/FormsModal.svelte';
   import MetadataModal from './lib/components/MetadataModal.svelte';
   import PageToolsModal, { type ToolsTab } from './lib/components/PageToolsModal.svelte';
   import PdfViewport from './lib/components/PdfViewport.svelte';
+  import ProtectModal, { type ProtectTab } from './lib/components/ProtectModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
+  import SignatureModal from './lib/components/SignatureModal.svelte';
   import TopBar from './lib/components/TopBar.svelte';
   import { t, toggleLanguage } from './lib/i18n';
   import {
     applyAnnotations,
+    isTauri,
     openPdfFiles,
     savePdfBytes,
     splitPdf,
@@ -18,15 +22,25 @@
     extractOutline,
     getPageDimensions,
     loadPdfDocument,
+    renderPageWithRedactionsPngBytes,
     type LoadedPdfDocument,
   } from './lib/pdf/viewerEngine';
-  import { createSamplePdf } from './lib/pdf/webOps';
+  import { applyPermanentRedaction, createSamplePdf } from './lib/pdf/webOps';
+  import {
+    clearRecentFiles,
+    loadRecentFiles,
+    loadSessionPaths,
+    recordRecentFile,
+    saveSessionPaths,
+  } from './lib/storage';
   import type {
     AnnotationItem,
+    AnnotationTool,
     OutlineItem,
     PagePlanItem,
     PdfTab,
     ReadingFilter,
+    RecentFileEntry,
     ThemeMode,
   } from './lib/types';
 
@@ -39,23 +53,38 @@
 
   let tabs = $state<PdfTab[]>([]);
   let activeTabId = $state<string | null>(null);
+  let showingHome = $state(false);
   let sidebarOpen = $state(true);
   let theme = $state<ThemeMode>(readInitialTheme());
   let readingFilter = $state<ReadingFilter>('original');
   let saving = $state(false);
+
+  let activeTool = $state<AnnotationTool>('cursor');
+  let activeSignatureUrl = $state('');
+
+  let recentFiles = $state<RecentFileEntry[]>(loadRecentFiles());
+  const sessionPaths = loadSessionPaths();
 
   let paletteOpen = $state(false);
   let searchOpen = $state(false);
   let toolsOpen = $state(false);
   let toolsInitialTab = $state<ToolsTab>('merge');
   let metadataOpen = $state(false);
+  let formsOpen = $state(false);
+  let signatureOpen = $state(false);
+  let protectOpen = $state(false);
+  let protectInitialTab = $state<ProtectTab>('encrypt');
+
+  // Password prompt when opening an encrypted PDF
+  let passwordPrompt = $state<{ name: string; bytes: Uint8Array; filePath?: string } | null>(null);
+  let passwordInput = $state('');
+  let passwordError = $state('');
 
   let toast = $state<{ message: string; isError: boolean } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   let viewportRef = $state<PdfViewport | null>(null);
 
-  // Loaded pdf.js proxies keyed by tab ID
   const docCache = new Map<string, LoadedPdfDocument>();
   let activeDoc = $state<LoadedPdfDocument | null>(null);
   let activeOutline = $state<OutlineItem[]>([]);
@@ -68,6 +97,10 @@
     toastTimer = setTimeout(() => {
       toast = null;
     }, 3200);
+  }
+
+  function persistSession() {
+    saveSessionPaths(tabs.map((item) => item.filePath).filter((p): p is string => Boolean(p)));
   }
 
   function applyTheme(next: ThemeMode) {
@@ -86,8 +119,7 @@
 
   function handleCycleFilter() {
     const order: ReadingFilter[] = ['original', 'sepia', 'soft-invert'];
-    const next = order[(order.indexOf(readingFilter) + 1) % order.length];
-    readingFilter = next;
+    readingFilter = order[(order.indexOf(readingFilter) + 1) % order.length];
   }
 
   async function activateTabDocument(tab: PdfTab | null) {
@@ -98,7 +130,7 @@
     }
     let doc = docCache.get(tab.id);
     if (!doc) {
-      doc = await loadPdfDocument(tab.bytes);
+      doc = await loadPdfDocument(tab.bytes, tab.password);
       docCache.set(tab.id, doc);
     }
     activeDoc = doc;
@@ -119,17 +151,12 @@
     const oldDoc = docCache.get(tabId);
     const nextDoc = await loadPdfDocument(nextBytes);
     docCache.set(tabId, nextDoc);
-    if (oldDoc) {
-      void oldDoc.destroy();
-    }
+    if (oldDoc) void oldDoc.destroy();
 
     const nextCount = nextDoc.numPages;
     tabs = tabs.map((item) => {
       if (item.id !== tabId) return item;
-      const clampedPage = Math.min(
-        Math.max(1, options.currentPage ?? item.currentPage),
-        nextCount,
-      );
+      const clampedPage = Math.min(Math.max(1, options.currentPage ?? item.currentPage), nextCount);
       return {
         ...item,
         bytes: nextBytes,
@@ -146,10 +173,28 @@
       activeDoc = nextDoc;
       activeOutline = await extractOutline(nextDoc);
     }
+    persistSession();
   }
 
-  async function openTabFromBytes(name: string, bytes: Uint8Array, filePath?: string) {
-    const doc = await loadPdfDocument(bytes);
+  async function openTabFromBytes(
+    name: string,
+    bytes: Uint8Array,
+    filePath?: string,
+    password?: string,
+  ) {
+    let doc: LoadedPdfDocument;
+    try {
+      doc = await loadPdfDocument(bytes, password);
+    } catch (err) {
+      const errName = (err as { name?: string })?.name ?? '';
+      if (errName === 'PasswordException') {
+        passwordPrompt = { name, bytes, filePath };
+        passwordError = password ? $t.errorDecrypt : '';
+        return;
+      }
+      throw err;
+    }
+
     const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const newTab: PdfTab = {
       id,
@@ -162,12 +207,46 @@
       dirty: false,
       annotations: [],
       rotationByPage: {},
+      password,
     };
     docCache.set(id, doc);
     tabs = [...tabs, newTab];
     activeTabId = id;
+    showingHome = false;
     activeDoc = doc;
     activeOutline = await extractOutline(doc);
+    recentFiles = recordRecentFile({ name, filePath, pageCount: doc.numPages });
+    persistSession();
+  }
+
+  async function submitPassword() {
+    if (!passwordPrompt) return;
+    const { name, bytes, filePath } = passwordPrompt;
+    const pw = passwordInput;
+    passwordPrompt = null;
+    passwordInput = '';
+    passwordError = '';
+    try {
+      await openTabFromBytes(name, bytes, filePath, pw);
+    } catch {
+      showStatus($t.errorDecrypt, true);
+    }
+  }
+
+  async function openDiskPath(filePath: string) {
+    if (!isTauri()) {
+      showStatus($t.desktopOnlyNote, true);
+      return;
+    }
+    try {
+      const { readFile } = await import('@tauri-apps/plugin-fs');
+      const data = await readFile(filePath);
+      const parts = filePath.split(/[/\\]/);
+      const name = parts[parts.length - 1] || 'document.pdf';
+      await openTabFromBytes(name, new Uint8Array(data), filePath);
+    } catch {
+      showStatus($t.errorOpen, true);
+    }
   }
 
   async function handleOpenFiles() {
@@ -190,6 +269,22 @@
     }
   }
 
+  async function handleOpenRecent(entry: RecentFileEntry) {
+    if (entry.filePath) {
+      await openDiskPath(entry.filePath);
+    } else if (entry.name === 'pdfcake-sample-guide.pdf') {
+      await handleOpenSample();
+    } else {
+      showStatus($t.desktopOnlyNote, true);
+    }
+  }
+
+  async function handleRestoreSession() {
+    for (const p of sessionPaths) {
+      await openDiskPath(p);
+    }
+  }
+
   async function handleDropFiles(files: File[]) {
     for (const file of files) {
       try {
@@ -202,6 +297,7 @@
   }
 
   async function handleSelectTab(id: string) {
+    showingHome = false;
     if (id === activeTabId) return;
     activeTabId = id;
     const tab = tabs.find((item) => item.id === id) ?? null;
@@ -224,6 +320,7 @@
       activeTabId = fallback ? fallback.id : null;
       await activateTabDocument(fallback);
     }
+    persistSession();
   }
 
   function handleJumpPage(page: number) {
@@ -371,6 +468,35 @@
     );
   }
 
+  async function handleApplyRedactions() {
+    if (!activeTab || !activeDoc) return;
+    const redactions = activeTab.annotations.filter((a) => a.type === 'redact');
+    if (redactions.length === 0) return;
+    try {
+      const redactedBytes = await applyPermanentRedaction(
+        activeTab.bytes,
+        redactions,
+        (pageNum, pageRects) =>
+          renderPageWithRedactionsPngBytes(
+            activeDoc!,
+            pageNum,
+            pageRects,
+            2,
+            activeTab.rotationByPage[pageNum] ?? 0,
+          ),
+      );
+      const remaining = activeTab.annotations.filter((a) => a.type !== 'redact');
+      await replaceTabBytes(activeTab.id, redactedBytes, {
+        dirty: true,
+        annotations: remaining,
+      });
+      activeTool = 'cursor';
+      showStatus($t.statusRedacted);
+    } catch {
+      showStatus($t.errorRedact, true);
+    }
+  }
+
   async function handleSave(saveAs = false) {
     if (!activeTab || saving) return;
     saving = true;
@@ -417,9 +543,19 @@
     }
   }
 
+  function handlePrint() {
+    if (!activeTab) return;
+    window.print();
+  }
+
   function openTools(tab: ToolsTab = 'merge') {
     toolsInitialTab = tab;
     toolsOpen = true;
+  }
+
+  function openProtect(tab: ProtectTab = 'encrypt') {
+    protectInitialTab = tab;
+    protectOpen = true;
   }
 
   function handleCommand(id: CommandId) {
@@ -430,11 +566,32 @@
       case 'open-sample':
         void handleOpenSample();
         break;
+      case 'home':
+        showingHome = true;
+        break;
       case 'merge':
         openTools('merge');
         break;
       case 'split':
         openTools('split');
+        break;
+      case 'compress':
+        openTools('compress');
+        break;
+      case 'forms':
+        formsOpen = true;
+        break;
+      case 'signature':
+        signatureOpen = true;
+        break;
+      case 'protect':
+        openProtect('encrypt');
+        break;
+      case 'redact':
+        activeTool = 'redact';
+        break;
+      case 'ocr':
+        openProtect('ocr');
         break;
       case 'export-image':
         openTools('export');
@@ -462,6 +619,9 @@
         break;
       case 'save-as':
         void handleSave(true);
+        break;
+      case 'print':
+        handlePrint();
         break;
       case 'close-tab':
         if (activeTab) void handleCloseTab(activeTab.id);
@@ -493,15 +653,21 @@
       if (activeTab) void handleSave(event.shiftKey);
       return;
     }
-    if (mod && key === 'f') {
+    if (mod && key === 'p') {
       if (activeTab) {
+        event.preventDefault();
+        handlePrint();
+      }
+      return;
+    }
+    if (mod && key === 'f') {
+      if (activeTab && !showingHome) {
         event.preventDefault();
         searchOpen = true;
       }
       return;
     }
 
-    // Ignore plain/Shift shortcuts while typing in inputs
     const target = event.target as HTMLElement | null;
     const isEditing =
       target?.tagName === 'INPUT' ||
@@ -519,6 +685,10 @@
       if (paletteOpen) paletteOpen = false;
       else if (toolsOpen) toolsOpen = false;
       else if (metadataOpen) metadataOpen = false;
+      else if (formsOpen) formsOpen = false;
+      else if (signatureOpen) signatureOpen = false;
+      else if (protectOpen) protectOpen = false;
+      else if (passwordPrompt) passwordPrompt = null;
       else if (searchOpen) searchOpen = false;
     }
   }
@@ -530,53 +700,81 @@
   <TopBar
     {tabs}
     {activeTab}
-    {sidebarOpen}
+    {showingHome}
     {theme}
     {readingFilter}
     {saving}
-    onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+    onGoHome={() => (showingHome = true)}
     onSelectTab={handleSelectTab}
     onCloseTab={handleCloseTab}
     onOpenFiles={handleOpenFiles}
-    onJumpPage={handleJumpPage}
-    onZoomChange={handleZoomChange}
-    onFitWidth={handleFitWidth}
+    onOpenSample={handleOpenSample}
+    onOpenTools={openTools}
+    onOpenForms={() => (formsOpen = true)}
+    onOpenSignature={() => (signatureOpen = true)}
+    onOpenProtect={openProtect}
+    onOpenMetadata={() => (metadataOpen = true)}
+    onOpenSearch={() => (searchOpen = true)}
+    onOpenPalette={() => (paletteOpen = true)}
     onCycleFilter={handleCycleFilter}
     onToggleTheme={handleToggleTheme}
-    onOpenPalette={() => (paletteOpen = true)}
-    onOpenTools={() => openTools(activeTab ? 'split' : 'merge')}
-    onOpenMetadata={() => (metadataOpen = true)}
     onSave={() => void handleSave(false)}
+    onSaveAs={() => void handleSave(true)}
+    onPrint={handlePrint}
   />
 
   <div class="flex min-h-0 flex-1 overflow-hidden">
-    <Sidebar
-      open={sidebarOpen}
-      pdfDoc={activeDoc}
-      docKey={activeTab?.id ?? ''}
-      pageCount={activeTab?.pageCount ?? 0}
-      currentPage={activeTab?.currentPage ?? 1}
-      outline={activeOutline}
-      rotationByPage={activeTab?.rotationByPage ?? {}}
-      onJumpPage={handleJumpPage}
-      onRotatePage={handleRotatePage}
-      onDeletePage={handleDeletePage}
-      onExtractPage={handleExtractSinglePage}
-      onReorderPages={handleReorderPages}
-    />
+    {#if !showingHome && activeTab}
+      <Sidebar
+        open={sidebarOpen}
+        pdfDoc={activeDoc}
+        docKey={activeTab?.id ?? ''}
+        pageCount={activeTab?.pageCount ?? 0}
+        currentPage={activeTab?.currentPage ?? 1}
+        outline={activeOutline}
+        rotationByPage={activeTab?.rotationByPage ?? {}}
+        onJumpPage={handleJumpPage}
+        onRotatePage={handleRotatePage}
+        onDeletePage={handleDeletePage}
+        onExtractPage={handleExtractSinglePage}
+        onReorderPages={handleReorderPages}
+      />
+    {/if}
 
     <PdfViewport
       bind:this={viewportRef}
       {activeTab}
       pdfDoc={activeDoc}
+      {showingHome}
+      {recentFiles}
+      hasSessionToRestore={sessionPaths.length > 0}
       {readingFilter}
       {searchOpen}
+      {activeTool}
+      {activeSignatureUrl}
+      {sidebarOpen}
+      onToolChange={(tool) => (activeTool = tool)}
       onCloseSearch={() => (searchOpen = false)}
       onCurrentPageChange={handleCurrentPageChange}
+      onJumpPage={handleJumpPage}
+      onZoomChange={handleZoomChange}
+      onFitWidth={handleFitWidth}
+      onRotateCurrent={() => {
+        if (activeTab) void handleRotatePage(activeTab.currentPage);
+      }}
+      onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
       onOpenFiles={handleOpenFiles}
       onOpenSample={handleOpenSample}
+      onOpenRecent={handleOpenRecent}
+      onClearRecents={() => {
+        clearRecentFiles();
+        recentFiles = [];
+      }}
+      onRestoreSession={() => void handleRestoreSession()}
       onOpenTools={() => openTools(activeTab ? 'split' : 'merge')}
       onOpenMetadata={() => (metadataOpen = true)}
+      onOpenSignature={() => (signatureOpen = true)}
+      onApplyRedactions={() => void handleApplyRedactions()}
       onAddAnnotation={handleAddAnnotation}
       onUndoAnnotation={handleUndoAnnotation}
       onClearPageAnnotations={handleClearPageAnnotations}
@@ -584,7 +782,6 @@
     />
   </div>
 
-  <!-- Minimal bottom-center status toast -->
   {#if toast}
     <div
       role="status"
@@ -627,4 +824,75 @@
       void replaceTabBytes(tabId, cleanBytes, { dirty: false })}
     onStatus={showStatus}
   />
+
+  <FormsModal
+    open={formsOpen}
+    {activeTab}
+    onClose={() => (formsOpen = false)}
+    onBytesUpdated={(tabId, nextBytes) =>
+      void replaceTabBytes(tabId, nextBytes, { dirty: true })}
+    onStatus={showStatus}
+  />
+
+  <SignatureModal
+    open={signatureOpen}
+    onClose={() => (signatureOpen = false)}
+    onSelectSignature={(dataUrl) => {
+      activeSignatureUrl = dataUrl;
+      activeTool = 'signature';
+      showStatus($t.signatureReadyHint);
+    }}
+  />
+
+  <ProtectModal
+    open={protectOpen}
+    initialTab={protectInitialTab}
+    {activeTab}
+    pdfDoc={activeDoc}
+    onClose={() => (protectOpen = false)}
+    onApplyRedactions={handleApplyRedactions}
+    onBytesUpdated={(tabId, nextBytes) =>
+      void replaceTabBytes(tabId, nextBytes, { dirty: true })}
+    onStatus={showStatus}
+  />
+
+  {#if passwordPrompt}
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
+      <div class="w-full max-w-[380px] rounded-xl border border-line bg-surface p-5 shadow-popover">
+        <h2 class="text-sm font-semibold text-ink">{$t.passwordPromptTitle}</h2>
+        <p class="mt-1 text-xs text-ink-muted">{$t.passwordPromptDesc}</p>
+        <input
+          type="password"
+          bind:value={passwordInput}
+          placeholder={$t.passwordPlaceholder}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') void submitPassword();
+          }}
+          class="mt-3 w-full rounded-md border border-line bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+        />
+        {#if passwordError}
+          <p class="mt-1.5 text-[11px] text-accent">{passwordError}</p>
+        {/if}
+        <div class="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onclick={() => {
+              passwordPrompt = null;
+              passwordInput = '';
+            }}
+            class="h-8 rounded-md border border-line px-3 text-xs text-ink hover:bg-subtle"
+          >
+            {$t.cancel}
+          </button>
+          <button
+            type="button"
+            onclick={() => void submitPassword()}
+            class="h-8 rounded-md bg-accent-solid px-4 text-xs font-medium text-accent-ink hover:bg-accent-hover"
+          >
+            {$t.unlockButton}
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>

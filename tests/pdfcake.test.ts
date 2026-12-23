@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { ByteBudgetLruCache } from '../src/lib/pdf/lruCache';
 import {
+  compressPdfBytes,
   createSamplePdf,
   extractPdfPages,
+  fillFormFields,
+  inspectFormFields,
   mergePdfBytes,
   parsePageRange,
   readPdfMetadata,
@@ -169,6 +172,77 @@ describe('webOps PDF pipeline', () => {
     expect(cleanMeta.keywords).toBe('');
     expect(cleanMeta.creator).toBe('');
     expect(cleanMeta.producer).toBe('');
+  });
+
+  it('compresses PDFs across web, balanced, and print profiles', async () => {
+    const sample = await createSamplePdf();
+    const web = await compressPdfBytes(sample, 'web');
+    expect(web.result.originalBytes).toBe(sample.byteLength);
+    expect(web.result.compressedBytes).toBeGreaterThan(0);
+    const webMeta = await readPdfMetadata(web.bytes);
+    expect(webMeta.title).toBe('');
+
+    const bal = await compressPdfBytes(sample, 'balanced');
+    expect(bal.result.compressedBytes).toBeGreaterThan(0);
+    const balMeta = await readPdfMetadata(bal.bytes);
+    expect(balMeta.title).toBe('PDFCake Field Guide');
+
+    const print = await compressPdfBytes(sample, 'print');
+    expect(print.result.compressedBytes).toBeGreaterThan(0);
+  });
+
+  it('inspects and fills AcroForm fields (text, checkbox, dropdown) and supports flatten', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 400]);
+    const form = doc.getForm();
+    const nameField = form.createTextField('fullName');
+    nameField.addToPage(page, { x: 20, y: 320, width: 200, height: 24 });
+    const agreeBox = form.createCheckBox('agree');
+    agreeBox.addToPage(page, { x: 20, y: 270, width: 16, height: 16 });
+    const planDrop = form.createDropdown('plan');
+    planDrop.addOptions(['Free', 'Pro']);
+    planDrop.addToPage(page, { x: 20, y: 220, width: 160, height: 24 });
+    const raw = await doc.save();
+
+    const inspected = await inspectFormFields(raw);
+    expect(inspected).toHaveLength(3);
+    expect(inspected.map((f) => f.name).sort()).toEqual(['agree', 'fullName', 'plan']);
+
+    const filled = await fillFormFields(
+      raw,
+      { fullName: 'Cenker Şipahi', agree: true, plan: 'Pro' },
+      false,
+    );
+    const after = await inspectFormFields(filled);
+    expect(after.find((f) => f.name === 'fullName')?.value).toBe('Cenker Sipahi');
+    expect(after.find((f) => f.name === 'agree')?.value).toBe(true);
+    expect(after.find((f) => f.name === 'plan')?.value).toBe('Pro');
+
+    const flattened = await fillFormFields(filled, {}, true);
+    const afterFlatten = await inspectFormFields(flattened);
+    expect(afterFlatten).toHaveLength(0);
+  });
+
+  it('embeds signature PNG annotations onto PDF pages', async () => {
+    const sample = await createSamplePdf();
+    // Valid 1x1 transparent PNG data URL
+    const tinyPng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const out = await savePdfWithAnnotations(sample, [
+      {
+        id: 'sig-1',
+        page: 1,
+        type: 'signature',
+        color: '#1f242d',
+        x: 0.6,
+        y: 0.75,
+        width: 0.22,
+        height: 0.08,
+        imageDataUrl: tinyPng,
+        createdAt: 1,
+      },
+    ]);
+    expect(out.byteLength).toBeGreaterThan(sample.byteLength);
   });
 });
 

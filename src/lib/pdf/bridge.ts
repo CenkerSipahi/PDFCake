@@ -1,5 +1,13 @@
-import type { AnnotationItem, PagePlanItem, PdfMetadata } from '../types';
+import type {
+  AnnotationItem,
+  CompressProfile,
+  CompressResult,
+  OcrResult,
+  PagePlanItem,
+  PdfMetadata,
+} from '../types';
 import {
+  compressPdfBytes,
   extractPdfPages,
   mergePdfBytes,
   readPdfMetadata,
@@ -269,4 +277,97 @@ export async function applyAnnotations(
   annotations: AnnotationItem[],
 ): Promise<Uint8Array> {
   return savePdfWithAnnotations(bytes, annotations);
+}
+
+export async function compressPdf(
+  source: { bytes: Uint8Array; filePath?: string },
+  profile: CompressProfile,
+  outputPath?: string,
+): Promise<{ bytes: Uint8Array; result: CompressResult }> {
+  if (isTauri() && source.filePath && outputPath) {
+    const [{ invoke }, { readFile }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    const result = await invoke<CompressResult>('compress_pdf', {
+      inputPath: source.filePath,
+      outputPath,
+      profile,
+    });
+    const out = await readFile(outputPath);
+    return { bytes: new Uint8Array(out), result };
+  }
+  return compressPdfBytes(source.bytes, profile);
+}
+
+export async function encryptPdf(
+  inputPath: string,
+  outputPath: string,
+  userPassword: string,
+  ownerPassword: string,
+): Promise<void> {
+  if (!isTauri()) {
+    throw new Error('AES-256 encryption requires the PDFCake desktop app.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('encrypt_pdf', {
+    inputPath,
+    outputPath,
+    userPassword,
+    ownerPassword,
+  });
+}
+
+export async function decryptPdf(
+  inputPath: string,
+  outputPath: string,
+  password: string,
+): Promise<Uint8Array> {
+  if (!isTauri()) {
+    throw new Error('PDF decryption requires the PDFCake desktop app.');
+  }
+  const [{ invoke }, { readFile }] = await Promise.all([
+    import('@tauri-apps/api/core'),
+    import('@tauri-apps/plugin-fs'),
+  ]);
+  await invoke('decrypt_pdf', {
+    inputPath,
+    outputPath,
+    password,
+  });
+  const out = await readFile(outputPath);
+  return new Uint8Array(out);
+}
+
+export async function runPageOcr(
+  pngBytes: Uint8Array,
+  lang: 'eng' | 'tur' | 'tur+eng',
+): Promise<OcrResult> {
+  if (isTauri()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const res = await invoke<{ text: string; engine: string }>('run_ocr_local', {
+        pngBytes: Array.from(pngBytes),
+        lang,
+      });
+      return { text: res.text, engine: 'tesseract-cli' };
+    } catch (err) {
+      const msg = String(err);
+      if (!msg.includes('TESSERACT_NOT_FOUND')) {
+        throw err;
+      }
+    }
+  }
+
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker(lang);
+  try {
+    const blob = new Blob([pngBytes.slice().buffer], { type: 'image/png' });
+    const {
+      data: { text },
+    } = await worker.recognize(blob);
+    return { text: text.trim(), engine: 'tesseract-js' };
+  } finally {
+    await worker.terminate();
+  }
 }

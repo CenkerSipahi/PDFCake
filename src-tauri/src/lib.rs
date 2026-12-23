@@ -11,6 +11,10 @@ pub fn run() {
             pdf_ops::transform_pages,
             pdf_ops::get_metadata,
             pdf_ops::strip_metadata,
+            pdf_ops::compress_pdf,
+            pdf_ops::encrypt_pdf,
+            pdf_ops::decrypt_pdf,
+            pdf_ops::run_ocr_local,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PDFCake");

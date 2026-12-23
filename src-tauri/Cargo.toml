@@ -1,6 +1,6 @@
 [package]
 name = "pdfcake"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 description = "Lightweight, open-source cross-platform PDF desktop studio"
@@ -19,3 +19,4 @@ tauri-plugin-fs = "2"
 lopdf = "0.42"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+getrandom = "0.3"

@@ -2,21 +2,30 @@
   import {
     ChevronDown,
     ChevronUp,
+    Clock,
+    Eraser,
     FilePlus2,
     FolderOpen,
     Highlighter,
     Info,
     Layers,
+    Maximize2,
     MousePointer2,
+    PanelLeft,
+    PenTool,
     Pencil,
+    RotateCw,
     Search,
     StickyNote,
     Trash2,
     Type,
     Undo2,
     X,
+    ZoomIn,
+    ZoomOut,
   } from 'lucide-svelte';
   import { t } from '../i18n';
+  import { isTauri } from '../pdf/bridge';
   import { ByteBudgetLruCache, releaseCanvasMemory } from '../pdf/lruCache';
   import {
     getPageDimensions,
@@ -30,20 +39,38 @@
     NormalizedPoint,
     PdfTab,
     ReadingFilter,
+    RecentFileEntry,
     SearchMatch,
   } from '../types';
 
   interface Props {
     activeTab: PdfTab | null;
     pdfDoc: LoadedPdfDocument | null;
+    showingHome: boolean;
+    recentFiles: RecentFileEntry[];
+    hasSessionToRestore: boolean;
     readingFilter: ReadingFilter;
     searchOpen: boolean;
+    activeTool: AnnotationTool;
+    activeSignatureUrl: string;
+    sidebarOpen: boolean;
+    onToolChange: (tool: AnnotationTool) => void;
     onCloseSearch: () => void;
     onCurrentPageChange: (page: number) => void;
+    onJumpPage: (page: number) => void;
+    onZoomChange: (zoom: number) => void;
+    onFitWidth: () => void;
+    onRotateCurrent: () => void;
+    onToggleSidebar: () => void;
     onOpenFiles: () => void;
     onOpenSample: () => void;
+    onOpenRecent: (entry: RecentFileEntry) => void;
+    onClearRecents: () => void;
+    onRestoreSession: () => void;
     onOpenTools: () => void;
     onOpenMetadata: () => void;
+    onOpenSignature: () => void;
+    onApplyRedactions: () => void;
     onAddAnnotation: (item: AnnotationItem) => void;
     onUndoAnnotation: () => void;
     onClearPageAnnotations: (page: number) => void;
@@ -53,14 +80,31 @@
   let {
     activeTab,
     pdfDoc,
+    showingHome,
+    recentFiles,
+    hasSessionToRestore,
     readingFilter,
     searchOpen,
+    activeTool,
+    activeSignatureUrl,
+    sidebarOpen,
+    onToolChange,
     onCloseSearch,
     onCurrentPageChange,
+    onJumpPage,
+    onZoomChange,
+    onFitWidth,
+    onRotateCurrent,
+    onToggleSidebar,
     onOpenFiles,
     onOpenSample,
+    onOpenRecent,
+    onClearRecents,
+    onRestoreSession,
     onOpenTools,
     onOpenMetadata,
+    onOpenSignature,
+    onApplyRedactions,
     onAddAnnotation,
     onUndoAnnotation,
     onClearPageAnnotations,
@@ -69,7 +113,38 @@
 
   let scrollEl = $state<HTMLDivElement | null>(null);
   let dragOverViewport = $state(false);
-  let activeTool = $state<AnnotationTool>('cursor');
+  let pageInput = $state('1');
+
+  $effect(() => {
+    if (activeTab) {
+      pageInput = String(activeTab.currentPage);
+    }
+  });
+
+  function commitPageInput() {
+    if (!activeTab) return;
+    const parsed = parseInt(pageInput, 10);
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= activeTab.pageCount) {
+      onJumpPage(parsed);
+    } else {
+      pageInput = String(activeTab.currentPage);
+    }
+  }
+
+  // Non-passive Ctrl + Mouse Wheel zoom listener
+  $effect(() => {
+    const el = scrollEl;
+    if (!el) return;
+    const handler = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !activeTab) return;
+      event.preventDefault();
+      const step = event.deltaY < 0 ? 0.12 : -0.12;
+      const next = Number(Math.min(3, Math.max(0.4, activeTab.zoom + step)).toFixed(2));
+      onZoomChange(next);
+    };
+    el.addEventListener('wheel', handler, { passive: false });
+    return () => el.removeEventListener('wheel', handler);
+  });
 
   // Search state
   let searchQuery = $state('');
@@ -348,7 +423,7 @@
     const el = event.currentTarget as HTMLElement;
     const pt = getNormCoords(event, el);
 
-    if (activeTool === 'highlight') {
+    if (activeTool === 'highlight' || activeTool === 'redact') {
       el.setPointerCapture(event.pointerId);
       highlightDraft = {
         page: pageNum,
@@ -360,6 +435,24 @@
     } else if (activeTool === 'draw') {
       el.setPointerCapture(event.pointerId);
       drawDraft = { page: pageNum, points: [pt] };
+    } else if (activeTool === 'signature') {
+      if (!activeSignatureUrl) {
+        onOpenSignature();
+        return;
+      }
+      onAddAnnotation({
+        id: `sig-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        page: pageNum,
+        type: 'signature',
+        color: '#1f242d',
+        x: Math.min(0.76, Math.max(0.02, pt.x - 0.11)),
+        y: Math.min(0.9, Math.max(0.02, pt.y - 0.04)),
+        width: 0.22,
+        height: 0.08,
+        imageDataUrl: activeSignatureUrl,
+        createdAt: Date.now(),
+      });
+      onToolChange('cursor');
     } else if (activeTool === 'note' || activeTool === 'text') {
       inlineDraft = {
         page: pageNum,
@@ -393,11 +486,12 @@
       const height = Math.max(0.022, Math.abs(highlightDraft.currY - highlightDraft.startY));
       highlightDraft = null;
       if (width > 0.015) {
+        const isRedact = activeTool === 'redact';
         onAddAnnotation({
           id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           page: pageNum,
-          type: 'highlight',
-          color: '#F5C451',
+          type: isRedact ? 'redact' : 'highlight',
+          color: isRedact ? '#000000' : '#F5C451',
           x,
           y,
           width,
@@ -470,13 +564,21 @@
     { id: 'note', label: $t.toolNote, icon: StickyNote },
     { id: 'draw', label: $t.toolDraw, icon: Pencil },
     { id: 'text', label: $t.toolText, icon: Type },
+    { id: 'signature', label: $t.toolSignature, icon: PenTool },
+    { id: 'redact', label: $t.toolRedact, icon: Eraser },
   ]);
+
+  const queuedRedactions = $derived(
+    activeTab ? activeTab.annotations.filter((a) => a.type === 'redact').length : 0,
+  );
 
   function toolHint(tool: AnnotationTool): string {
     if (tool === 'highlight') return $t.annotationHintHighlight;
     if (tool === 'note') return $t.annotationHintNote;
     if (tool === 'draw') return $t.annotationHintDraw;
     if (tool === 'text') return $t.annotationHintText;
+    if (tool === 'signature') return $t.annotationHintSignature;
+    if (tool === 'redact') return $t.annotationHintRedact;
     return '';
   }
 
@@ -501,55 +603,105 @@
     </div>
   {/if}
 
-  {#if !activeTab || !pdfDoc}
-    <!-- Quiet editorial empty state -->
-    <div class="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
-      <div class="max-w-[440px]">
-        <img
-          src="/brand/logo-horizontal.svg"
-          alt="PDFCake"
-          class="mx-auto mb-6 h-8 w-auto dark:hidden"
-          draggable="false"
-        />
-        <img
-          src="/brand/logo-horizontal-dark.svg"
-          alt="PDFCake"
-          class="mx-auto mb-6 hidden h-8 w-auto dark:block"
-          draggable="false"
-        />
+  {#if showingHome || !activeTab || !pdfDoc}
+    <!-- Acrobat-style Home / Recent Files Dashboard -->
+    <div class="flex flex-1 flex-col items-center justify-center overflow-auto px-6 py-10">
+      <div class="w-full max-w-[680px]">
+        <div class="text-center">
+          <img
+            src="/brand/logo-horizontal.svg"
+            alt="PDFCake"
+            class="mx-auto mb-5 h-8 w-auto dark:hidden"
+            draggable="false"
+          />
+          <img
+            src="/brand/logo-horizontal-dark.svg"
+            alt="PDFCake"
+            class="mx-auto mb-5 hidden h-8 w-auto dark:block"
+            draggable="false"
+          />
+          <h1 class="text-2xl font-semibold tracking-tight text-ink">
+            {$t.welcomeTitle}
+          </h1>
+          <p class="mx-auto mt-2 max-w-[460px] text-sm leading-relaxed text-ink-muted">
+            {$t.welcomeSubtitle}
+          </p>
 
-        <h1 class="text-2xl font-semibold tracking-tight text-ink">
-          {$t.welcomeTitle}
-        </h1>
-        <p class="mt-2.5 text-sm leading-relaxed text-ink-muted">
-          {$t.welcomeSubtitle}
-        </p>
-
-        <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-          <button
-            type="button"
-            onclick={onOpenFiles}
-            class="inline-flex h-9 items-center gap-2 rounded-lg bg-accent-solid px-4 text-sm font-medium text-accent-ink transition-colors hover:bg-accent-hover"
-          >
-            <FolderOpen size={15} strokeWidth={2} />
-            {$t.openPdf}
-          </button>
-          <button
-            type="button"
-            onclick={onOpenSample}
-            class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-subtle"
-          >
-            <FilePlus2 size={15} strokeWidth={1.75} />
-            {$t.openSample}
-          </button>
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onclick={onOpenFiles}
+              class="inline-flex h-9 items-center gap-2 rounded-lg bg-accent-solid px-4 text-sm font-medium text-accent-ink transition-colors hover:bg-accent-hover"
+            >
+              <FolderOpen size={15} strokeWidth={2} />
+              {$t.openPdf}
+            </button>
+            <button
+              type="button"
+              onclick={onOpenSample}
+              class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-subtle"
+            >
+              <FilePlus2 size={15} strokeWidth={1.75} />
+              {$t.openSample}
+            </button>
+            {#if hasSessionToRestore && isTauri()}
+              <button
+                type="button"
+                onclick={onRestoreSession}
+                class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-subtle"
+              >
+                <Clock size={15} strokeWidth={1.75} />
+                {$t.restoreSession}
+              </button>
+            {/if}
+          </div>
+          <p class="mt-3 text-xs text-ink-muted">{$t.localOnlyNote}</p>
         </div>
 
-        <p class="mt-4 text-xs text-ink-muted">{$t.localOnlyNote}</p>
+        <!-- Recent Files Card -->
+        <div class="mt-8 rounded-xl border border-line bg-surface p-4">
+          <div class="mb-3 flex items-center justify-between">
+            <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+              <Clock size={13} />
+              {$t.recentFiles}
+            </h2>
+            {#if recentFiles.length > 0}
+              <button
+                type="button"
+                onclick={onClearRecents}
+                class="text-[11px] text-ink-muted hover:text-accent"
+              >
+                {$t.clearRecents}
+              </button>
+            {/if}
+          </div>
+          {#if recentFiles.length === 0}
+            <p class="py-4 text-center text-xs text-ink-muted">{$t.noRecentFiles}</p>
+          {:else}
+            <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {#each recentFiles as entry (`${entry.filePath ?? entry.name}-${entry.lastOpenedAt}`)}
+                <button
+                  type="button"
+                  onclick={() => onOpenRecent(entry)}
+                  class="flex items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-left transition-colors hover:border-accent/50 hover:bg-subtle"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-xs font-medium text-ink">{entry.name}</span>
+                    <span class="block truncate text-[10px] text-ink-muted">
+                      {entry.filePath ?? $t.desktopOnlyNote}
+                    </span>
+                  </span>
+                  <span class="tabular-nums shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] text-ink-muted">
+                    {entry.pageCount} {$t.pagesShort}
+                  </span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
 
         <!-- Minimal shortcut reference -->
-        <div
-          class="mt-8 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3.5 text-left text-xs"
-        >
+        <div class="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3 text-left text-xs sm:grid-cols-4">
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-muted">{$t.shortcutOpen}</span>
             <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+O</kbd>
@@ -563,89 +715,206 @@
             <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+B</kbd>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-muted">{$t.shortcutFilter}</span>
-            <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Shift+I</kbd>
+            <span class="text-ink-muted">Zoom</span>
+            <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+Wheel</kbd>
           </div>
         </div>
       </div>
     </div>
   {:else}
-    <!-- Contextual slim annotation toolbar -->
-    <div
-      class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface/90 px-3"
-    >
-      <div class="flex items-center gap-0.5">
-        {#each tools as tool (tool.id)}
-          {@const Icon = tool.icon}
-          {@const selected = activeTool === tool.id}
-          <button
-            type="button"
-            onclick={() => {
-              activeTool = tool.id;
-              inlineDraft = null;
-            }}
-            class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
-            class:bg-accent-soft={selected}
-            class:text-accent={selected}
-            class:text-ink-muted={!selected}
-            class:hover:bg-subtle={!selected}
-            class:hover:text-ink={!selected}
-            title={tool.label}
-            aria-label={tool.label}
-            aria-pressed={selected}
-          >
-            <Icon size={14} strokeWidth={1.75} />
-            <span class="hidden md:inline">{tool.label}</span>
-          </button>
-        {/each}
-
-        <div class="mx-1.5 h-4 w-px bg-line"></div>
-
+    <!-- Active tool hint or queued redactions banner -->
+    {#if queuedRedactions > 0}
+      <div class="flex h-8 shrink-0 items-center justify-center gap-3 border-b border-accent/40 bg-accent-soft px-3 text-xs text-ink">
+        <span class="font-medium">
+          {queuedRedactions} {$t.applyRedactionsBanner}
+        </span>
         <button
           type="button"
-          disabled={activeTab.annotations.length === 0}
-          onclick={onUndoAnnotation}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-35"
-          title={$t.undoAnnotation}
-          aria-label={$t.undoAnnotation}
+          onclick={onApplyRedactions}
+          class="rounded bg-accent-solid px-2.5 py-0.5 text-[11px] font-medium text-accent-ink hover:bg-accent-hover"
         >
-          <Undo2 size={14} strokeWidth={1.75} />
-        </button>
-
-        <button
-          type="button"
-          disabled={!activeTab.annotations.some((a) => a.page === activeTab.currentPage)}
-          onclick={() => onClearPageAnnotations(activeTab.currentPage)}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-subtle hover:text-accent disabled:opacity-35"
-          title={$t.clearAnnotations}
-          aria-label={$t.clearAnnotations}
-        >
-          <Trash2 size={14} strokeWidth={1.75} />
+          {$t.applyRedactionsNow}
         </button>
       </div>
+    {:else if toolHint(activeTool)}
+      <div class="flex h-7 shrink-0 items-center justify-center border-b border-line bg-surface/90 px-3 text-[11px] text-ink-muted">
+        {toolHint(activeTool)}
+      </div>
+    {/if}
 
-      <div class="flex items-center gap-2">
-        {#if toolHint(activeTool)}
-          <span class="hidden text-[11px] text-ink-muted lg:inline">{toolHint(activeTool)}</span>
-        {/if}
+    <!-- Acrobat-style Floating Left Vertical Quick-Tools Rail -->
+    <div
+      class="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-xl border border-line bg-surface/95 p-1.5 shadow-popover backdrop-blur-sm"
+      role="toolbar"
+      aria-label="Annotation tools"
+    >
+      {#each tools as tool (tool.id)}
+        {@const Icon = tool.icon}
+        {@const selected = activeTool === tool.id}
+        <button
+          type="button"
+          onclick={() => {
+            if (tool.id === 'signature' && !activeSignatureUrl) {
+              onOpenSignature();
+              return;
+            }
+            onToolChange(tool.id);
+            inlineDraft = null;
+          }}
+          class={[
+            'inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+            selected
+              ? 'bg-accent-solid text-accent-ink'
+              : 'text-ink-muted hover:bg-subtle hover:text-ink',
+          ].join(' ')}
+          title={tool.label}
+          aria-label={tool.label}
+          aria-pressed={selected}
+        >
+          <Icon size={15} strokeWidth={1.85} />
+        </button>
+      {/each}
 
+      <div class="my-0.5 h-px w-5 bg-line"></div>
+
+      <button
+        type="button"
+        disabled={activeTab.annotations.length === 0}
+        onclick={onUndoAnnotation}
+        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-35"
+        title={$t.undoAnnotation}
+        aria-label={$t.undoAnnotation}
+      >
+        <Undo2 size={14} strokeWidth={1.8} />
+      </button>
+
+      <button
+        type="button"
+        disabled={!activeTab.annotations.some((a) => a.page === activeTab.currentPage)}
+        onclick={() => onClearPageAnnotations(activeTab.currentPage)}
+        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-accent disabled:opacity-35"
+        title={$t.clearAnnotations}
+        aria-label={$t.clearAnnotations}
+      >
+        <Trash2 size={14} strokeWidth={1.8} />
+      </button>
+    </div>
+
+    <!-- Acrobat-style Right Slim Utility Rail -->
+    <div
+      class="absolute bottom-3 right-3 top-3 z-20 flex w-10 flex-col items-center justify-between rounded-xl border border-line bg-surface/95 py-2 shadow-popover backdrop-blur-sm"
+      aria-label="Document utilities"
+    >
+      <div class="flex flex-col items-center gap-1">
+        <button
+          type="button"
+          onclick={onToggleSidebar}
+          class={[
+            'inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors',
+            sidebarOpen ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+          ].join(' ')}
+          title={`${$t.toggleSidebar} (Ctrl+B)`}
+          aria-label={$t.toggleSidebar}
+        >
+          <PanelLeft size={14} strokeWidth={1.8} />
+        </button>
         <button
           type="button"
           onclick={onOpenTools}
-          class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-subtle hover:text-ink xl:hidden"
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
           title={$t.tools}
+          aria-label={$t.tools}
         >
-          <Layers size={14} strokeWidth={1.75} />
-          <span class="hidden sm:inline">{$t.tools}</span>
+          <Layers size={14} strokeWidth={1.8} />
         </button>
-
         <button
           type="button"
           onclick={onOpenMetadata}
-          class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-subtle hover:text-ink xl:hidden"
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
           title={$t.metadata}
+          aria-label={$t.metadata}
         >
-          <Info size={14} strokeWidth={1.75} />
+          <Info size={14} strokeWidth={1.8} />
+        </button>
+      </div>
+
+      <div class="flex flex-col items-center gap-1">
+        <input
+          type="text"
+          inputmode="numeric"
+          bind:value={pageInput}
+          onblur={commitPageInput}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitPageInput();
+              (e.currentTarget as HTMLInputElement).blur();
+            }
+          }}
+          class="tabular-nums h-6 w-7 rounded border border-line bg-canvas text-center text-[11px] font-medium text-ink focus:border-accent focus:outline-none"
+          aria-label={$t.pageInputLabel}
+        />
+        <span class="tabular-nums text-[10px] text-ink-muted">{activeTab.pageCount}</span>
+
+        <button
+          type="button"
+          disabled={activeTab.currentPage <= 1}
+          onclick={() => onJumpPage(activeTab.currentPage - 1)}
+          class="inline-flex h-6 w-7 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+          aria-label={$t.searchPrev}
+        >
+          <ChevronUp size={13} />
+        </button>
+        <button
+          type="button"
+          disabled={activeTab.currentPage >= activeTab.pageCount}
+          onclick={() => onJumpPage(activeTab.currentPage + 1)}
+          class="inline-flex h-6 w-7 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+          aria-label={$t.searchNext}
+        >
+          <ChevronDown size={13} />
+        </button>
+
+        <div class="my-0.5 h-px w-5 bg-line"></div>
+
+        <button
+          type="button"
+          onclick={onRotateCurrent}
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
+          title={$t.rotatePage}
+          aria-label={$t.rotatePage}
+        >
+          <RotateCw size={13} strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          onclick={onFitWidth}
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
+          title={$t.fitWidth}
+          aria-label={$t.fitWidth}
+        >
+          <Maximize2 size={13} strokeWidth={1.8} />
+        </button>
+        <span class="tabular-nums text-[10px] font-medium text-ink-muted">
+          {Math.round(activeTab.zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          onclick={() => onZoomChange(Number(Math.min(3, activeTab.zoom + 0.15).toFixed(2)))}
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
+          title={$t.zoomIn}
+          aria-label={$t.zoomIn}
+        >
+          <ZoomIn size={13} strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          onclick={() => onZoomChange(Number(Math.max(0.4, activeTab.zoom - 0.15).toFixed(2)))}
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
+          title={$t.zoomOut}
+          aria-label={$t.zoomOut}
+        >
+          <ZoomOut size={13} strokeWidth={1.8} />
         </button>
       </div>
     </div>
@@ -653,7 +922,7 @@
     <!-- Inline Ctrl+F search bar -->
     {#if searchOpen}
       <div
-        class="absolute right-5 top-12 z-30 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 shadow-popover"
+        class="absolute right-16 top-10 z-30 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 shadow-popover"
       >
         <Search size={14} class="shrink-0 text-ink-muted" strokeWidth={1.75} />
         <input
@@ -734,7 +1003,7 @@
             <div
               class="absolute inset-0 select-none"
               class:pointer-events-none={activeTool === 'cursor'}
-              class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw'}
+              class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature'}
               class:cursor-text={activeTool === 'text'}
               class:cursor-copy={activeTool === 'note'}
               role="presentation"
@@ -775,6 +1044,19 @@
                   >
                     {ann.text}
                   </div>
+                {:else if ann.type === 'signature' && ann.imageDataUrl}
+                  <img
+                    src={ann.imageDataUrl}
+                    alt="Signature"
+                    draggable="false"
+                    class="pointer-events-none absolute object-contain"
+                    style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.22) * 100}%; height: ${(ann.height ?? 0.08) * 100}%;`}
+                  />
+                {:else if ann.type === 'redact'}
+                  <div
+                    class="pointer-events-none absolute border border-red-500 bg-black/85"
+                    style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.2) * 100}%; height: ${(ann.height ?? 0.03) * 100}%;`}
+                  ></div>
                 {/if}
               {/each}
 
@@ -808,14 +1090,19 @@
                 {/if}
               </svg>
 
-              <!-- Highlight preview while dragging -->
+              <!-- Highlight / Redact preview while dragging -->
               {#if highlightDraft && highlightDraft.page === pageNum}
                 {@const lx = Math.min(highlightDraft.startX, highlightDraft.currX)}
                 {@const ty = Math.min(highlightDraft.startY, highlightDraft.currY)}
                 {@const lw = Math.abs(highlightDraft.currX - highlightDraft.startX)}
                 {@const lh = Math.max(0.022, Math.abs(highlightDraft.currY - highlightDraft.startY))}
                 <div
-                  class="pointer-events-none absolute rounded-[2px] border border-amber-500/70 bg-amber-300/35"
+                  class={[
+                    'pointer-events-none absolute rounded-[2px] border',
+                    activeTool === 'redact'
+                      ? 'border-red-500 bg-black/65'
+                      : 'border-amber-500/70 bg-amber-300/35',
+                  ].join(' ')}
                   style={`left: ${lx * 100}%; top: ${ty * 100}%; width: ${lw * 100}%; height: ${lh * 100}%;`}
                 ></div>
               {/if}

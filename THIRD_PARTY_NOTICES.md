@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-**PDFCake** (`v0.1.0`) is licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
+**PDFCake** (`v0.2.0`) is licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
 
 PDFCake is built exclusively on permissive open-source dependencies (**MIT**, **Apache-2.0**, and **ISC**).  
 **Core Dependency License Policy:** PDFCake contains **zero AGPL or GPL core dependencies**.
@@ -15,7 +15,9 @@ PDFCake is built exclusively on permissive open-source dependencies (**MIT**, **
 | **Svelte 5** | `svelte` | `^5.2.0` | **MIT** | Reactive desktop & web UI framework |
 | **PDF.js** | `pdfjs-dist` | `^4.8.69` | **Apache-2.0** | PDF page rasterization, text extraction/search, and outline parsing |
 | **pdf-lib** | `pdf-lib` | `^1.17.1` | **MIT** | Annotation embedding, sample PDF generation, and client-side/web fallback PDF operations |
-| **lopdf** | `lopdf` | `0.42` | **MIT** | Native Rust PDF parsing, merging, splitting, transformation, and metadata stripping |
+| **lopdf** | `lopdf` | `0.42` | **MIT** | Native Rust PDF parsing, merging, splitting, compression, AES-256 encryption/decryption, and metadata stripping |
+| **getrandom** | `getrandom` | `0.3` | **MIT OR Apache-2.0** | OS CSPRNG 32-byte key generation for AES-256 PDF encryption |
+| **tesseract.js** | `tesseract.js` | `^7.0.0` | **Apache-2.0** | In-app offline OCR fallback (Turkish / English) when Tesseract CLI is not installed |
 | **lucide-svelte** | `lucide-svelte` | `^0.460.0` | **ISC** | UI iconography |
 | **Tailwind CSS** | `tailwindcss` | `^3.4.15` | **MIT** | Design token styling and responsive layout utilities |
 

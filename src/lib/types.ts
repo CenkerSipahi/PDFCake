@@ -1,10 +1,30 @@
 export type ReadingFilter = 'original' | 'sepia' | 'soft-invert';
 
-export type AnnotationTool = 'cursor' | 'highlight' | 'note' | 'draw' | 'text';
+export type AnnotationTool =
+  | 'cursor'
+  | 'highlight'
+  | 'note'
+  | 'draw'
+  | 'text'
+  | 'signature'
+  | 'redact';
 
 export type ThemeMode = 'light' | 'dark';
 
 export type Language = 'en' | 'tr';
+
+export type CompressProfile = 'web' | 'balanced' | 'print';
+
+export interface CompressResult {
+  originalBytes: number;
+  compressedBytes: number;
+  savedPercent: number;
+}
+
+export interface OcrResult {
+  text: string;
+  engine: 'tesseract-cli' | 'tesseract-js';
+}
 
 export interface NormalizedPoint {
   x: number; // 0..1 relative to page width
@@ -14,14 +34,15 @@ export interface NormalizedPoint {
 export interface AnnotationItem {
   id: string;
   page: number; // 1-based page number
-  type: 'highlight' | 'note' | 'draw' | 'text';
+  type: 'highlight' | 'note' | 'draw' | 'text' | 'signature' | 'redact';
   color: string; // Hex color string e.g. '#F5C451'
   x: number; // normalized 0..1
   y: number; // normalized 0..1
-  width?: number; // normalized 0..1 (for highlight / text box)
-  height?: number; // normalized 0..1 (for highlight)
+  width?: number; // normalized 0..1 (for highlight / text box / signature / redact)
+  height?: number; // normalized 0..1 (for highlight / signature / redact)
   text?: string; // for note / text
   points?: NormalizedPoint[]; // for freehand draw
+  imageDataUrl?: string; // PNG data URL for signature annotations
   createdAt: number;
 }
 
@@ -52,6 +73,28 @@ export interface SearchMatch {
   snippet: string;
 }
 
+export interface FormFieldInfo {
+  name: string;
+  type: 'text' | 'checkbox' | 'dropdown' | 'radio';
+  value: string | boolean;
+  options?: string[];
+  readOnly: boolean;
+}
+
+export interface RecentFileEntry {
+  name: string;
+  filePath?: string;
+  pageCount: number;
+  lastOpenedAt: number;
+}
+
+export interface SavedSignature {
+  id: string;
+  label: string;
+  dataUrl: string;
+  createdAt: number;
+}
+
 export interface PdfTab {
   id: string;
   title: string;
@@ -63,4 +106,5 @@ export interface PdfTab {
   dirty: boolean;
   annotations: AnnotationItem[];
   rotationByPage: Record<number, number>; // optional per-page clockwise rotation override (0/90/180/270)
+  password?: string; // kept in memory only for reopening encrypted documents during the session
 }

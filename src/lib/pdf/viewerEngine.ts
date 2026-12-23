@@ -11,9 +11,13 @@ export type LoadedPdfDocument = PDFDocumentProxy;
  * Loads a PDF document from raw bytes. Passes a cloned Uint8Array so pdf.js worker
  * transfers never detach the caller's original byte buffer.
  */
-export async function loadPdfDocument(bytes: Uint8Array): Promise<LoadedPdfDocument> {
+export async function loadPdfDocument(
+  bytes: Uint8Array,
+  password?: string,
+): Promise<LoadedPdfDocument> {
   const loadingTask = pdfjsLib.getDocument({
     data: bytes.slice(),
+    password,
     useSystemFonts: true,
     isEvalSupported: false,
   });
@@ -226,4 +230,61 @@ export async function exportPageToImageBlob(
   canvas.width = 0;
   canvas.height = 0;
   return blob;
+}
+
+export async function renderPageToPngBytes(
+  doc: LoadedPdfDocument,
+  pageNum: number,
+  scale = 2,
+  extraRotation = 0,
+): Promise<Uint8Array> {
+  const blob = await exportPageToImageBlob(doc, pageNum, 'png', scale, extraRotation);
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/**
+ * Renders a PDF page onto a high-DPI offscreen canvas and irreversibly paints solid black
+ * boxes over every redaction rectangle before returning raw PNG bytes.
+ */
+export async function renderPageWithRedactionsPngBytes(
+  doc: LoadedPdfDocument,
+  pageNum: number,
+  redactions: Array<{ x: number; y: number; width?: number; height?: number }>,
+  scale = 2,
+  extraRotation = 0,
+): Promise<Uint8Array> {
+  const page = await doc.getPage(pageNum);
+  const rotation = (page.rotate + extraRotation) % 360;
+  let viewport = page.getViewport({ scale, rotation });
+  const maxSide = Math.max(viewport.width, viewport.height);
+  if (maxSide > MAX_EXPORT_DIMENSION) {
+    viewport = page.getViewport({ scale: scale * (MAX_EXPORT_DIMENSION / maxSide), rotation });
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.min(MAX_EXPORT_DIMENSION, Math.max(1, Math.floor(viewport.width)));
+  canvas.height = Math.min(MAX_EXPORT_DIMENSION, Math.max(1, Math.floor(viewport.height)));
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) throw new Error('Could not acquire 2D canvas context for redaction.');
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport }).promise;
+
+  // Permanently paint opaque black rectangles directly onto the rasterized pixels
+  ctx.fillStyle = '#000000';
+  for (const r of redactions) {
+    const rx = Math.floor(r.x * canvas.width);
+    const ry = Math.floor(r.y * canvas.height);
+    const rw = Math.max(6, Math.ceil((r.width ?? 0.2) * canvas.width));
+    const rh = Math.max(6, Math.ceil((r.height ?? 0.03) * canvas.height));
+    ctx.fillRect(rx, ry, rw, rh);
+  }
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Redaction PNG export failed.'))), 'image/png');
+  });
+  canvas.width = 0;
+  canvas.height = 0;
+  return new Uint8Array(await blob.arrayBuffer());
 }

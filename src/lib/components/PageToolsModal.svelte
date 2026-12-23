@@ -2,6 +2,7 @@
   import {
     ArrowDown,
     ArrowUp,
+    FileArchive,
     Image,
     Layers,
     Plus,
@@ -11,6 +12,7 @@
   } from 'lucide-svelte';
   import { t } from '../i18n';
   import {
+    compressPdf,
     mergePdfs,
     openPdfFiles,
     saveImageBlob,
@@ -19,9 +21,9 @@
   } from '../pdf/bridge';
   import { parsePageRange } from '../pdf/webOps';
   import { exportPageToImageBlob, type LoadedPdfDocument } from '../pdf/viewerEngine';
-  import type { PdfTab } from '../types';
+  import type { CompressProfile, CompressResult, PdfTab } from '../types';
 
-  export type ToolsTab = 'merge' | 'split' | 'export';
+  export type ToolsTab = 'merge' | 'split' | 'compress' | 'export';
 
   interface Props {
     open: boolean;
@@ -65,10 +67,15 @@
   let exportFormat = $state<'png' | 'jpeg'>('png');
   let exportScale = $state(2);
 
+  // Compress state
+  let compressProfile = $state<CompressProfile>('balanced');
+  let compressStats = $state<CompressResult | null>(null);
+
   $effect(() => {
     if (open) {
       currentTab = initialTab;
       errorMsg = '';
+      compressStats = null;
       if (activeTab) {
         splitRange = activeTab.pageCount > 1 ? `1-${Math.min(2, activeTab.pageCount)}` : '1';
         exportPage = activeTab.currentPage;
@@ -78,6 +85,34 @@
       }
     }
   });
+
+  function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  async function runCompress() {
+    if (!activeTab) return;
+    errorMsg = '';
+    busy = true;
+    try {
+      const { bytes, result } = await compressPdf(
+        { bytes: activeTab.bytes, filePath: activeTab.filePath },
+        compressProfile,
+      );
+      compressStats = result;
+      const stem = activeTab.title.replace(/\.pdf$/i, '');
+      const saved = await savePdfBytes(bytes, `${stem}-compressed.pdf`);
+      if (saved) {
+        onStatus(`${$t.statusCompressed} (${result.savedPercent}%)`, false);
+      }
+    } catch {
+      errorMsg = $t.errorCompress;
+    } finally {
+      busy = false;
+    }
+  }
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
@@ -279,6 +314,22 @@
           type="button"
           disabled={!activeTab}
           onclick={() => {
+            currentTab = 'compress';
+            errorMsg = '';
+          }}
+          class="flex items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors disabled:opacity-40"
+          class:border-accent={currentTab === 'compress'}
+          class:text-ink={currentTab === 'compress'}
+          class:border-transparent={currentTab !== 'compress'}
+          class:text-ink-muted={currentTab !== 'compress'}
+        >
+          <FileArchive size={13} strokeWidth={1.75} />
+          {$t.tabCompress}
+        </button>
+        <button
+          type="button"
+          disabled={!activeTab}
+          onclick={() => {
             currentTab = 'export';
             errorMsg = '';
           }}
@@ -435,6 +486,66 @@
               class="h-8 rounded-md bg-accent-solid px-3.5 text-xs font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50"
             >
               {busy ? $t.loading : $t.splitButton}
+            </button>
+          </div>
+        {:else if currentTab === 'compress' && activeTab}
+          <p class="mb-3 text-xs leading-relaxed text-ink-muted">
+            {$t.compressDescription}
+          </p>
+
+          <div class="space-y-2 text-xs">
+            {#each [
+              { id: 'web' as const, title: $t.compressProfileWeb, hint: $t.compressProfileWebHint },
+              { id: 'balanced' as const, title: $t.compressProfileBalanced, hint: $t.compressProfileBalancedHint },
+              { id: 'print' as const, title: $t.compressProfilePrint, hint: $t.compressProfilePrintHint },
+            ] as p (p.id)}
+              <label
+                class={[
+                  'flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors',
+                  compressProfile === p.id ? 'border-accent bg-accent-soft/50' : 'border-line bg-canvas hover:bg-subtle',
+                ].join(' ')}
+              >
+                <input
+                  type="radio"
+                  name="compress-profile"
+                  value={p.id}
+                  bind:group={compressProfile}
+                  class="mt-0.5 accent-[#D95D39]"
+                />
+                <span>
+                  <span class="block font-medium text-ink">{p.title}</span>
+                  <span class="block text-[11px] text-ink-muted">{p.hint}</span>
+                </span>
+              </label>
+            {/each}
+          </div>
+
+          {#if compressStats}
+            <div class="mt-3 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2 text-xs">
+              <span class="text-ink-muted">
+                {formatBytes(compressStats.originalBytes)} → <strong class="text-ink">{formatBytes(compressStats.compressedBytes)}</strong>
+              </span>
+              <span class="rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent">
+                {$t.compressSaved}: {compressStats.savedPercent}%
+              </span>
+            </div>
+          {/if}
+
+          <div class="mt-5 flex justify-end gap-2">
+            <button
+              type="button"
+              onclick={onClose}
+              class="h-8 rounded-md border border-line px-3 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink"
+            >
+              {$t.cancel}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onclick={() => void runCompress()}
+              class="h-8 rounded-md bg-accent-solid px-3.5 text-xs font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+            >
+              {busy ? $t.loading : $t.compressButton}
             </button>
           </div>
         {:else if currentTab === 'export' && activeTab}
