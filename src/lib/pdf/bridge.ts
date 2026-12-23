@@ -374,8 +374,8 @@ export async function runPageOcr(
 
 export async function checkForUpdates(): Promise<UpdateInfo> {
   const fallback: UpdateInfo = {
-    currentVersion: '0.5.0',
-    latestVersion: '0.5.0',
+    currentVersion: '0.5.3',
+    latestVersion: '0.5.3',
     hasUpdate: false,
     releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
     releaseNotes: '',
@@ -388,17 +388,25 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const res = await fetch('https://api.github.com/repos/CenkerSipahi/PDFCake/releases/latest');
     if (!res.ok) return { ...fallback, releaseNotes: `GitHub returned HTTP ${res.status}.` };
     const data = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
-    const latest = (data.tag_name ?? '0.5.0').replace(/^[vV]/, '');
+    const latest = (data.tag_name ?? '0.5.3').replace(/^[vV]/, '');
     return {
-      currentVersion: '0.5.0',
+      currentVersion: '0.5.3',
       latestVersion: latest,
-      hasUpdate: latest !== '0.5.0' && latest.localeCompare('0.5.0', undefined, { numeric: true }) > 0,
+      hasUpdate: latest !== '0.5.3' && latest.localeCompare('0.5.3', undefined, { numeric: true }) > 0,
       releaseUrl: data.html_url ?? fallback.releaseUrl,
-      releaseNotes: (data.body ?? '').slice(0, 800),
+      releaseNotes: (data.body ?? '').slice(0, 2000),
     };
   } catch {
     return { ...fallback, releaseNotes: 'Could not reach GitHub Releases (offline).' };
   }
+}
+
+export async function downloadAndInstallUpdate(url: string, filename: string): Promise<string> {
+  if (!isTauri()) {
+    throw new Error('In-app update install is available in the desktop app.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string>('download_and_install_update', { url, filename });
 }
 
 export async function pickOutputDirectory(): Promise<string | null> {

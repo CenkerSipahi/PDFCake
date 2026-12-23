@@ -55,16 +55,53 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
-      - name: Optional Windows Authenticode signing config check
+      - name: Extract release notes from CHANGELOG.md
+        id: changelog
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          NOTES=$(awk -v ver="$VER" '
+            $0 ~ "^## \\[" ver "\\]" { flag=1; next }
+            /^## \[/ { if (flag) exit }
+            flag { print }
+          ' CHANGELOG.md)
+          if [ -z "$NOTES" ]; then
+            NOTES="Automated cross-platform desktop release for PDFCake ${GITHUB_REF_NAME} (Windows .msi/.exe, macOS .dmg, Linux .AppImage/.deb/.rpm)."
+          fi
+          {
+            echo "notes<<EOF"
+            echo "$NOTES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Configure Windows Authenticode signing (optional)
         if: matrix.os == 'windows-latest'
         shell: pwsh
         env:
           PFX_B64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          PFX_PASS: ${{ secrets.CODESIGN_PASSWORD }}
         run: |
-          if (-not [string]::IsNullOrWhiteSpace($env:PFX_B64)) {
-            Write-Host "Code signing secret detected."
+          if (-not [string]::IsNullOrWhiteSpace($env:PFX_B64) -and -not [string]::IsNullOrWhiteSpace($env:PFX_PASS)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "pdfcake-codesign.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_B64))
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if ($signtool) {
+              "TAURI_SIGN_CMD=$signtool" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Windows Authenticode signing certificate configured."
+              $conf = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+              $conf.bundle.windows | Add-Member -NotePropertyName certificateThumbprint -NotePropertyValue $null -Force
+              $conf.bundle.windows | Add-Member -NotePropertyName digestAlgorithm -NotePropertyValue "sha256" -Force
+              $conf.bundle.windows | Add-Member -NotePropertyName timestampUrl -NotePropertyValue "http://timestamp.digicert.com" -Force
+              $conf | ConvertTo-Json -Depth 10 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
+              $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $env:PFX_PASS)
+              Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:PFX_PASS -AsPlainText -Force) | Out-Null
+              $conf = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+              $conf.bundle.windows.certificateThumbprint = $cert.Thumbprint
+              $conf | ConvertTo-Json -Depth 10 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
+            }
           } else {
-            Write-Host "No CODESIGN_PFX_BASE64 secret configured — building unsigned release (connect SignPath.io for free OSS signing)."
+            Write-Host "No CODESIGN_PFX_BASE64 / CODESIGN_PASSWORD secret configured — building unsigned release (enroll in SignPath Foundation for free GPLv3 OSS signing)."
           }
 
       - name: Build and publish Tauri release
@@ -74,6 +111,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "PDFCake ${{ github.ref_name }}"
-          releaseBody: "Automated cross-platform desktop release for PDFCake ${{ github.ref_name }} (Windows .msi/.exe, macOS .dmg, Linux .AppImage/.deb/.rpm)."
+          releaseBody: ${{ steps.changelog.outputs.notes }}
           releaseDraft: false
           prerelease: false

@@ -20,6 +20,7 @@
     Pencil,
     RotateCw,
     Search,
+    ShieldOff,
     StickyNote,
     TextSelect,
     Trash2,
@@ -101,6 +102,7 @@
     onApplyRedactions: () => void;
     onAddAnnotation: (item: AnnotationItem) => void;
     onUpdateAnnotation?: (id: string, patch: Partial<AnnotationItem>) => void;
+    onDeleteAnnotation?: (id: string) => void;
     onUndoAnnotation: () => void;
     onClearPageAnnotations: (page: number) => void;
     onDropFiles: (files: File[]) => void;
@@ -142,6 +144,7 @@
     onApplyRedactions,
     onAddAnnotation,
     onUpdateAnnotation,
+    onDeleteAnnotation,
     onUndoAnnotation,
     onClearPageAnnotations,
     onDropFiles,
@@ -677,6 +680,7 @@
           y,
           width,
           height,
+          locked: true,
           createdAt: Date.now(),
         });
       }
@@ -812,9 +816,16 @@
     }
   }
 
-  // Draggable existing annotations in cursor mode
+  // Draggable existing annotations in cursor mode (locked text highlights stay fixed!)
   function startDragAnnotation(ann: AnnotationItem, event: PointerEvent) {
-    if (activeTool !== 'cursor' || !onUpdateAnnotation) return;
+    if (activeTool === 'erase' && onDeleteAnnotation) {
+      if (event.button !== 0) return;
+      event.stopPropagation();
+      event.preventDefault();
+      onDeleteAnnotation(ann.id);
+      return;
+    }
+    if (activeTool !== 'cursor' || !onUpdateAnnotation || ann.locked) return;
     const pageEl = pageElements.get(ann.page);
     if (!pageEl) return;
     event.stopPropagation();
@@ -950,7 +961,8 @@
     { id: 'draw', label: $t.toolDraw, icon: Pencil },
     { id: 'text', label: $t.toolText, icon: Type },
     { id: 'signature', label: $t.toolSignature, icon: PenTool },
-    { id: 'redact', label: $t.toolRedact, icon: Eraser },
+    { id: 'erase', label: $t.toolErase, icon: Eraser },
+    { id: 'redact', label: $t.toolRedact, icon: ShieldOff },
   ]);
 
   const queuedRedactions = $derived(
@@ -963,6 +975,7 @@
     if (tool === 'draw') return $t.annotationHintDraw;
     if (tool === 'text') return $t.annotationHintText;
     if (tool === 'signature') return $t.annotationHintSignature;
+    if (tool === 'erase') return $t.annotationHintErase;
     if (tool === 'redact') return $t.annotationHintRedact;
     return '';
   }
@@ -1477,20 +1490,32 @@
                 onpointermove={(e) => handleOverlayPointerMove(pageNum, e)}
                 onpointerup={() => handleOverlayPointerUp(pageNum)}
               >
-                <!-- Saved annotations (draggable in cursor mode!) -->
+                <!-- Saved annotations (draggable in cursor mode unless locked; single-click delete in erase mode!) -->
                 {#each pageAnns as ann (ann.id)}
                   {#if ann.type === 'highlight'}
                     <div
                       role="presentation"
                       onpointerdown={(e) => startDragAnnotation(ann, e)}
-                      class={['absolute rounded-[1px]', activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none'].join(' ')}
+                      class={[
+                        'absolute rounded-[1px]',
+                        activeTool === 'erase'
+                          ? 'pointer-events-auto cursor-pointer hover:outline hover:outline-2 hover:outline-red-500'
+                          : activeTool === 'cursor' && !ann.locked
+                            ? 'pointer-events-auto cursor-move'
+                            : 'pointer-events-none',
+                      ].join(' ')}
                       style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.2) * 100}%; height: ${(ann.height ?? 0.03) * 100}%; background: ${ann.color}; opacity: 0.34; mix-blend-mode: multiply;`}
                     ></div>
                   {:else if ann.type === 'note'}
                     <div
                       role="presentation"
                       onpointerdown={(e) => startDragAnnotation(ann, e)}
-                      class="group pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-move"
+                      class={[
+                        'group pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2',
+                        activeTool === 'erase'
+                          ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-red-500'
+                          : 'cursor-move',
+                      ].join(' ')}
                       style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%;`}
                     >
                       <div
@@ -1513,7 +1538,11 @@
                       onpointerdown={(e) => startDragAnnotation(ann, e)}
                       class={[
                         'absolute rounded-[2px] border border-accent/60 bg-white/90 px-1.5 py-0.5 shadow-sm',
-                        activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none',
+                        activeTool === 'erase'
+                          ? 'pointer-events-auto cursor-pointer hover:outline hover:outline-2 hover:outline-red-500'
+                          : activeTool === 'cursor'
+                            ? 'pointer-events-auto cursor-move'
+                            : 'pointer-events-none',
                       ].join(' ')}
                       style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; color: ${ann.color}; font-size: ${ann.fontSize ?? 12}px; font-weight: ${ann.bold ? 700 : 500};`}
                     >
@@ -1525,14 +1554,28 @@
                       alt="Signature"
                       draggable="false"
                       onpointerdown={(e) => startDragAnnotation(ann, e)}
-                      class={['absolute object-contain', activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none'].join(' ')}
+                      class={[
+                        'absolute object-contain',
+                        activeTool === 'erase'
+                          ? 'pointer-events-auto cursor-pointer hover:outline hover:outline-2 hover:outline-red-500'
+                          : activeTool === 'cursor'
+                            ? 'pointer-events-auto cursor-move'
+                            : 'pointer-events-none',
+                      ].join(' ')}
                       style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.22) * 100}%; height: ${(ann.height ?? 0.08) * 100}%;`}
                     />
                   {:else if ann.type === 'redact'}
                     <div
                       role="presentation"
                       onpointerdown={(e) => startDragAnnotation(ann, e)}
-                      class={['absolute border border-red-500 bg-black/85', activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none'].join(' ')}
+                      class={[
+                        'absolute border border-red-500 bg-black/85',
+                        activeTool === 'erase'
+                          ? 'pointer-events-auto cursor-pointer hover:outline hover:outline-2 hover:outline-red-400'
+                          : activeTool === 'cursor'
+                            ? 'pointer-events-auto cursor-move'
+                            : 'pointer-events-none',
+                      ].join(' ')}
                       style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.2) * 100}%; height: ${(ann.height ?? 0.03) * 100}%;`}
                     ></div>
                   {/if}
@@ -1555,6 +1598,19 @@
                         stroke-linecap="round"
                         stroke-linejoin="round"
                       />
+                      {#if activeTool === 'erase'}
+                        <polyline
+                          points={pointsToSvg(ann.points)}
+                          fill="none"
+                          stroke="transparent"
+                          stroke-width="2.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          class="pointer-events-auto cursor-pointer"
+                          role="presentation"
+                          onpointerdown={(e) => startDragAnnotation(ann, e as unknown as PointerEvent)}
+                        />
+                      {/if}
                     {/if}
                   {/each}
                   {#if drawDraft && drawDraft.page === pageNum && drawDraft.points.length >= 2}

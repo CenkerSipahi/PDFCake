@@ -14,7 +14,7 @@
     X,
   } from 'lucide-svelte';
   import { applyDownloadedPack, lang, setLanguage, t } from '../i18n';
-  import { checkForUpdates, downloadLanguagePack, listInstalledLanguages } from '../pdf/bridge';
+  import { checkForUpdates, downloadAndInstallUpdate, downloadLanguagePack, isTauri, listInstalledLanguages } from '../pdf/bridge';
   import { PALETTES, type PaletteId } from '../theme';
   import type { Language, ThemeMode, UpdateInfo } from '../types';
 
@@ -49,6 +49,7 @@
   let installed = $state<Language[]>(['en']);
   let downloading = $state<Language | null>(null);
   let checking = $state(false);
+  let installing = $state(false);
   let updateInfo = $state<UpdateInfo | null>(null);
 
   const ALL_LANGS: Array<{ code: Language; native: string }> = [
@@ -87,14 +88,26 @@
       updateInfo = await checkForUpdates();
     } catch (err) {
       updateInfo = {
-        currentVersion: '0.5.2',
-        latestVersion: '0.5.2',
+        currentVersion: '0.5.3',
+        latestVersion: '0.5.3',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
       };
     } finally {
       checking = false;
+    }
+  }
+
+  async function handleInstallUpdate() {
+    if (!updateInfo?.downloadUrl || !updateInfo?.assetName) return;
+    installing = true;
+    try {
+      await downloadAndInstallUpdate(updateInfo.downloadUrl, updateInfo.assetName);
+    } catch (err) {
+      onStatus(String(err), true);
+    } finally {
+      installing = false;
     }
   }
 </script>
@@ -313,8 +326,8 @@
           {:else}
             <h3 class="text-sm font-semibold text-ink">{$t.updatesTab}</h3>
             <div class="mt-4 grid grid-cols-2 gap-2 border border-line bg-canvas p-3">
-              <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{updateInfo?.currentVersion ?? '0.5.2'}</strong></div>
-              <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{updateInfo?.latestVersion ?? '0.5.2'}</strong></div>
+              <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{updateInfo?.currentVersion ?? '0.5.3'}</strong></div>
+              <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{updateInfo?.latestVersion ?? '0.5.3'}</strong></div>
             </div>
             {#if updateInfo}
               <p class="mt-3 font-medium text-ink">{updateInfo.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>
@@ -323,20 +336,31 @@
                 <pre class="mt-1 max-h-44 overflow-y-auto whitespace-pre-wrap border border-line bg-canvas p-3 font-sans text-[11px] leading-relaxed text-ink-muted">{updateInfo.releaseNotes}</pre>
               {/if}
             {/if}
-            <div class="mt-4 flex items-center gap-2">
+            <div class="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={checking}
+                disabled={checking || installing}
                 onclick={() => void handleCheckUpdates()}
                 class="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-3 text-ink hover:bg-subtle disabled:opacity-50"
               >
                 <RefreshCw size={13} class={checking ? 'animate-spin' : ''} /> {$t.updateCheckBtn}
               </button>
+              {#if updateInfo?.hasUpdate && updateInfo?.downloadUrl && isTauri()}
+                <button
+                  type="button"
+                  disabled={installing}
+                  onclick={() => void handleInstallUpdate()}
+                  class="inline-flex h-8 items-center gap-1.5 rounded-[2px] bg-accent-solid px-3 font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+                >
+                  <Download size={12} class={installing ? 'animate-bounce' : ''} />
+                  {installing ? $t.updateDownloading : $t.updateDownloadInstall}
+                </button>
+              {/if}
               <a
                 href={updateInfo?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases'}
                 target="_blank"
                 rel="noreferrer"
-                class="inline-flex h-8 items-center gap-1.5 rounded-[2px] bg-accent-solid px-3 font-medium text-accent-ink hover:bg-accent-hover"
+                class="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-3 font-medium text-ink hover:bg-subtle"
               >
                 {$t.updateOpenReleases} <ExternalLink size={12} />
               </a>

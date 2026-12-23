@@ -407,6 +407,7 @@
 
       <button
         type="button"
+        data-tour="settings-btn"
         onclick={onOpenSettings}
         class="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
         title={$t.settings}

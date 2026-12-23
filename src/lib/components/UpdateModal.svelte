@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { ExternalLink, RefreshCw, X } from 'lucide-svelte';
+  import { Download, ExternalLink, RefreshCw, X } from 'lucide-svelte';
   import { t } from '../i18n';
-  import { checkForUpdates } from '../pdf/bridge';
+  import { checkForUpdates, downloadAndInstallUpdate, isTauri } from '../pdf/bridge';
   import type { UpdateInfo } from '../types';
 
   interface Props {
@@ -12,6 +12,8 @@
   let { open, onClose }: Props = $props();
 
   let checking = $state(false);
+  let installing = $state(false);
+  let installError = $state('');
   let info = $state<UpdateInfo | null>(null);
 
   $effect(() => {
@@ -22,12 +24,13 @@
 
   async function runCheck() {
     checking = true;
+    installError = '';
     try {
       info = await checkForUpdates();
     } catch (err) {
       info = {
-        currentVersion: '0.5.2',
-        latestVersion: '0.5.2',
+        currentVersion: '0.5.3',
+        latestVersion: '0.5.3',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
@@ -36,33 +39,62 @@
       checking = false;
     }
   }
+
+  async function runInstall() {
+    if (!info?.downloadUrl || !info?.assetName) return;
+    installing = true;
+    installError = '';
+    try {
+      await downloadAndInstallUpdate(info.downloadUrl, info.assetName);
+    } catch (err) {
+      installError = String(err);
+    } finally {
+      installing = false;
+    }
+  }
 </script>
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 " role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-label={$t.updateTitle} class="w-full max-w-[440px] rounded-[4px] border border-line bg-surface shadow-popover">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-label={$t.updateTitle} class="w-full max-w-[460px] rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <span class="text-sm font-semibold text-ink">{$t.updateTitle}</span>
-        <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}><X size={15} /></button>
+        <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}><X size={15} /></button>
       </div>
       <div class="space-y-3 p-4 text-xs">
-        <div class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-canvas p-3">
-          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.2'}</strong></div>
-          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.2'}</strong></div>
+        <div class="grid grid-cols-2 gap-2 rounded-[2px] border border-line bg-canvas p-3">
+          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.3'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.3'}</strong></div>
         </div>
         {#if info}
           <p class="font-medium text-ink">{info.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>
           {#if info.releaseNotes}
-            <p class="max-h-32 overflow-y-auto rounded border border-line bg-canvas p-2.5 text-[11px] text-ink-muted">{info.releaseNotes}</p>
+            <pre class="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[2px] border border-line bg-canvas p-2.5 font-sans text-[11px] leading-relaxed text-ink-muted">{info.releaseNotes}</pre>
           {/if}
         {/if}
-        <div class="flex items-center justify-between pt-1">
-          <button type="button" disabled={checking} onclick={() => void runCheck()} class="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-canvas px-3 text-ink hover:bg-subtle disabled:opacity-50">
+        {#if installError}
+          <p class="rounded-[2px] border border-accent/50 bg-accent-soft p-2 text-[11px] text-ink">{installError}</p>
+        {/if}
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" disabled={checking || installing} onclick={() => void runCheck()} class="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-3 text-ink hover:bg-subtle disabled:opacity-50">
             <RefreshCw size={13} class={checking ? 'animate-spin' : ''} /> {$t.updateCheckBtn}
           </button>
-          <a href={info?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases'} target="_blank" rel="noreferrer" class="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent-solid px-3.5 font-medium text-accent-ink hover:bg-accent-hover">
-            {$t.updateOpenReleases} <ExternalLink size={12} />
-          </a>
+          <div class="flex items-center gap-2">
+            {#if info?.hasUpdate && info?.downloadUrl && isTauri()}
+              <button
+                type="button"
+                disabled={installing}
+                onclick={() => void runInstall()}
+                class="inline-flex h-8 items-center gap-1.5 rounded-[2px] bg-accent-solid px-3.5 font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+              >
+                <Download size={12} class={installing ? 'animate-bounce' : ''} />
+                {installing ? $t.updateDownloading : $t.updateDownloadInstall}
+              </button>
+            {/if}
+            <a href={info?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases'} target="_blank" rel="noreferrer" class="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-3 font-medium text-ink hover:bg-subtle">
+              {$t.updateOpenReleases} <ExternalLink size={12} />
+            </a>
+          </div>
         </div>
       </div>
     </div>

@@ -382,5 +382,14 @@
   "generalTab": "General",
   "languageTab": "Language packs",
   "palettesLabel": "Color palettes",
-  "copyrightNotice": "© 2026 Cenker Sipahi · PDFCake (GPLv3 License)"
+  "copyrightNotice": "© 2026 Cenker Sipahi · PDFCake (GPLv3 License)",
+  "paletteSetupTitle": "Choose your color palette",
+  "paletteSetupSubtitle": "Pick a theme and palette to start using PDFCake. You can change it later in Settings.",
+  "settingsHintTitle": "Customize anytime",
+  "settingsHintBody": "You can change your theme, color palette, language, and updates anytime from Settings.",
+  "gotItBtn": "Got it",
+  "toolErase": "Erase element",
+  "annotationHintErase": "Left-click any highlight, note, drawing, text, or signature to remove only that element.",
+  "updateDownloadInstall": "Download & update",
+  "updateDownloading": "Downloading installer..."
 }

@@ -7,6 +7,7 @@ export type AnnotationTool =
   | 'draw'
   | 'text'
   | 'signature'
+  | 'erase'
   | 'redact';
 
 export type ThemeMode = 'light' | 'dark';
@@ -46,6 +47,7 @@ export interface AnnotationItem {
   text?: string; // for note / text
   points?: NormalizedPoint[]; // for freehand draw / highlight pen
   imageDataUrl?: string; // PNG data URL for signature annotations
+  locked?: boolean; // true for text-selected highlights so they stay anchored in place
   createdAt: number;
 }
 
@@ -107,6 +109,8 @@ export interface UpdateInfo {
   hasUpdate: boolean;
   releaseUrl: string;
   releaseNotes: string;
+  downloadUrl?: string;
+  assetName?: string;
 }
 
 export interface DiffLine {

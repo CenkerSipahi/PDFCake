@@ -17,6 +17,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.3] - 2026-12-24
+
+### Added
+
+- **In-App 1-Click Update Downloader & Installer (`download_and_install_update`):** `check_for_updates` now selects the matching OS installer asset (`.exe`/`.msi`, `.dmg`, `.AppImage`/`.deb`) and shows a primary **Download & update** button in both **UpdateModal** and **Settings → Updates & Changelog**, launching the installer safely from temp storage.
+- **First-Run Color Palette Picker & Settings Spotlight (`PaletteSetupModal.svelte`, `SettingsHintOverlay.svelte`):** On first launch, PDFCake lets you pick Dark/Light mode and one of the 4 palettes once, then highlights the Settings gear button with a concise one-time hint explaining where to customize later.
+- **Single-Element Eraser Tool (`PdfViewport.svelte`):** Added a dedicated **Eraser** tool on the left rail (redaction now uses `ShieldOff` icon for clarity). Left-clicking any single annotation (highlight, note, text, signature, redact box, or freehand stroke) removes only that element and supports `Ctrl+Z` undo.
+- **Real Release Notes & Authenticode Signing Hook (`.github/workflows/release.yml`):** Release workflow now extracts the matching `CHANGELOG.md` section into GitHub Releases and configures `signtool.exe` automatically when `CODESIGN_PFX_BASE64` and `CODESIGN_PASSWORD` secrets are present.
+
+### Fixed
+
+- **Locked Text-Selected Highlights:** Highlights created via **Text select** mode are now anchored (`locked: true`) so you cannot accidentally drag or move them in cursor mode — remove them cleanly anytime with the **Eraser** tool.
+- **Updated In-App License Notice:** Bundled binary now displays **GNU GPLv3** license notice (matching `LICENSE`).
+
+---
+
 ## [0.5.2] - 2026-12-24
 
 ### Fixed

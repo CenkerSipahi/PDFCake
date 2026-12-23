@@ -31,6 +31,7 @@ pub fn run() {
             pdf_ops::decrypt_pdf,
             pdf_ops::run_ocr_local,
             pdf_ops::check_for_updates,
+            pdf_ops::download_and_install_update,
             pdf_ops::get_startup_files,
             pdf_ops::read_pdf_file,
             pdf_ops::get_initial_language,

@@ -403,4 +403,13 @@ export const tr: Record<TranslationKey, string> = {
   languageTab: 'Dil paketleri',
   palettesLabel: 'Renk paletleri',
   copyrightNotice: '© 2026 Cenker Sipahi · PDFCake (GPLv3 Lisansı)',
+  paletteSetupTitle: 'Renk paletinizi seçin',
+  paletteSetupSubtitle: 'PDFCake’e başlamak için tema ve renk paleti seçin. Daha sonra Ayarlar’dan değiştirebilirsiniz.',
+  settingsHintTitle: 'İstediğiniz zaman değiştirin',
+  settingsHintBody: 'Tema, renk paleti, dil ve güncelleme ayarlarını dilediğiniz zaman buradan değiştirebilirsiniz.',
+  gotItBtn: 'Anladım',
+  toolErase: 'Öğe silgi',
+  annotationHintErase: 'Yalnızca o öğeyi silmek için herhangi bir vurgu, not, çizim, metin veya imzaya sol tıklayın.',
+  updateDownloadInstall: 'İndir ve güncelle',
+  updateDownloading: 'Kurulum indiriliyor...',
 };

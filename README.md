@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3 License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.5.2-1F242D.svg" alt="Version 0.5.2" />
+  <img src="https://img.shields.io/badge/Version-0.5.3-1F242D.svg" alt="Version 0.5.3" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -24,7 +24,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.5.2 animated walkthrough demo" width="840" />
+  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.5.3 realistic walkthrough demo" width="840" />
 </p>
 
 ---
@@ -53,7 +53,10 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 
 - **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
 - **Native Rust Backend + Clean Web Abstraction:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`) run in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) preserves a clean `pdf-lib` fallback (`webOps.ts`) for in-memory edits and optional future web/PWA publishing.
-- **Slate Dark Mode & 4 Color Palettes:** Switch between Light and Dark themes plus four customizable palettes (*Crimson Mint* default, *Nordic Dusk*, *Sky Porcelain*, and *Berry Lavender*) in **Settings → Customization**.
+- **Eye-Comfort Reading Filter (`Shift+I` — 3 Modes):** PDFCake's signature feature for comfortable long-session reading — press **`Shift+I`** (or click the eye icon) to cycle smoothly between **Original**, **Warm Sepia**, and **Soft Invert** without altering the underlying PDF. Reduces glare and eye strain during day or night reading!
+- **Slate Dark Mode & 4 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of four palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*); change anytime in **Settings → Customization**.
+- **Single-Element Eraser & Locked Text Highlights:** Text-selected highlights stay anchored in place so you never accidentally drag them. Use the new **Eraser** tool on the left rail to delete only the exact highlight, note, drawing, text, or signature you left-click (undoable with `Ctrl+Z`).
+- **In-App 1-Click Update Installer:** Check for updates inside **Settings** or **Menu → Check for updates**, inspect real `CHANGELOG.md` release notes, and click **Download & update** to fetch and launch the matching OS installer directly.
 - **Single-Instance IPC & Window-Wide Drag-and-Drop:** Opening a PDF via Windows **"Open With"** or dropping a `.pdf` anywhere onto the window opens it immediately in a **new tab** inside your existing running instance (`tauri-plugin-single-instance` + native OS `onDragDropEvent`).
 - **Crisp 2× Rendering & Zero-Flicker Scroll Buffer:** Double-buffered offscreen rendering with a minimum `2.0×` supersampling floor (`MAX_VIEWPORT_DPR = 2.5`, `MAX_CANVAS_PIXELS = 16M`), `±1` adjacent page pre-rendering, a `96 MB` LRU canvas cache, and `600ms` off-screen eviction debounce keep pages razor-sharp and flicker-free during rapid scrolling or annotation dragging.
 - **Docked Non-Overlapping Workspace:** Left quick-tools rail and right utility rail sit in docked flex columns that never cover PDF pages, with an always-visible vertical `50%–200%` zoom slider and a **Gapless (Comic)** reading mode toggle.

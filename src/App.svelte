@@ -8,8 +8,10 @@
   import LanguageSetupModal from './lib/components/LanguageSetupModal.svelte';
   import MetadataModal from './lib/components/MetadataModal.svelte';
   import PageToolsModal, { type ToolsTab } from './lib/components/PageToolsModal.svelte';
+  import PaletteSetupModal from './lib/components/PaletteSetupModal.svelte';
   import PdfViewport, { type InteractiveWatermarkDraft } from './lib/components/PdfViewport.svelte';
   import ProtectModal, { type ProtectTab } from './lib/components/ProtectModal.svelte';
+  import SettingsHintOverlay from './lib/components/SettingsHintOverlay.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import SignatureModal from './lib/components/SignatureModal.svelte';
@@ -94,9 +96,32 @@
   let startupChecked = false;
 
   const WALKTHROUGH_KEY = 'pdfcake_walkthrough_done';
+  const PALETTE_ONBOARD_KEY = 'pdfcake_palette_onboarded';
 
   let languageSetupOpen = $state(false);
+  let paletteSetupOpen = $state(false);
+  let settingsHintOpen = $state(false);
   let walkthroughOpen = $state(false);
+
+  function shouldShowPaletteSetup(): boolean {
+    try {
+      return localStorage.getItem(PALETTE_ONBOARD_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function handleConfirmPaletteSetup() {
+    paletteSetupOpen = false;
+    try {
+      localStorage.setItem(PALETTE_ONBOARD_KEY, '1');
+    } catch {
+      // ignore
+    }
+    setTimeout(() => {
+      settingsHintOpen = true;
+    }, 100);
+  }
 
   function shouldShowWalkthrough(): boolean {
     try {
@@ -135,7 +160,9 @@
   async function handleSelectInitialLanguage(choice: Language) {
     await setLanguage(choice);
     languageSetupOpen = false;
-    if (tabs.length > 0) {
+    if (shouldShowPaletteSetup()) {
+      paletteSetupOpen = true;
+    } else if (tabs.length > 0) {
       await maybeStartWalkthrough();
     }
   }
@@ -187,6 +214,8 @@
 
       if (!resolved) {
         languageSetupOpen = true;
+      } else if (shouldShowPaletteSetup()) {
+        paletteSetupOpen = true;
       }
       // Stay on Home Screen on startup unless a PDF was opened via file association!
     })();
@@ -629,6 +658,20 @@
         ? {
             ...tab,
             annotations: tab.annotations.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+            dirty: true,
+          }
+        : tab,
+    );
+  }
+
+  function handleDeleteAnnotation(id: string) {
+    if (!activeTab) return;
+    pushUndoSnapshot(activeTab);
+    tabs = tabs.map((tab) =>
+      tab.id === activeTab.id
+        ? {
+            ...tab,
+            annotations: tab.annotations.filter((a) => a.id !== id),
             dirty: true,
           }
         : tab,
@@ -1255,6 +1298,7 @@
       onApplyRedactions={() => void handleApplyRedactions()}
       onAddAnnotation={handleAddAnnotation}
       onUpdateAnnotation={handleUpdateAnnotation}
+      onDeleteAnnotation={handleDeleteAnnotation}
       onUndoAnnotation={handleUndoAnnotation}
       onClearPageAnnotations={handleClearPageAnnotations}
       onDropFiles={handleDropFiles}
@@ -1399,6 +1443,20 @@
   <LanguageSetupModal
     open={languageSetupOpen}
     onSelect={(choice) => void handleSelectInitialLanguage(choice)}
+  />
+
+  <PaletteSetupModal
+    open={paletteSetupOpen}
+    {theme}
+    {palette}
+    onToggleTheme={handleToggleTheme}
+    onSelectPalette={handleSelectPalette}
+    onContinue={handleConfirmPaletteSetup}
+  />
+
+  <SettingsHintOverlay
+    open={settingsHintOpen}
+    onDismiss={() => (settingsHintOpen = false)}
   />
 
   <WalkthroughOverlay

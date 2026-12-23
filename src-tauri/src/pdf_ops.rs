@@ -66,6 +66,8 @@ pub struct UpdateInfo {
     pub has_update: bool,
     pub release_url: String,
     pub release_notes: String,
+    pub download_url: Option<String>,
+    pub asset_name: Option<String>,
 }
 
 fn has_pdf_extension(path: &Path) -> bool {
@@ -937,6 +939,8 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
             has_update: false,
             release_url: fallback_url,
             release_notes: "Could not reach GitHub Releases (offline or rate-limited).".to_string(),
+            download_url: None,
+            asset_name: None,
         });
     };
 
@@ -947,6 +951,8 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
             has_update: false,
             release_url: fallback_url,
             release_notes: format!("GitHub Releases returned HTTP {}.", response.status().as_u16()),
+            download_url: None,
+            asset_name: None,
         });
     }
 
@@ -969,8 +975,10 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .chars()
-        .take(800)
+        .take(2000)
         .collect::<String>();
+
+    let (download_url, asset_name) = pick_release_asset(&body);
 
     let has_update = is_newer_semver(&current, &tag);
     Ok(UpdateInfo {
@@ -979,7 +987,115 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
         has_update,
         release_url: html_url,
         release_notes: notes,
+        download_url,
+        asset_name,
     })
+}
+
+fn pick_release_asset(body: &serde_json::Value) -> (Option<String>, Option<String>) {
+    let Some(assets) = body.get("assets").and_then(|v| v.as_array()) else {
+        return (None, None);
+    };
+
+    #[cfg(target_os = "windows")]
+    let priorities = ["-setup.exe", ".msi", ".exe"];
+    #[cfg(target_os = "macos")]
+    let priorities = [".dmg"];
+    #[cfg(target_os = "linux")]
+    let priorities = [".AppImage", ".deb", ".rpm"];
+
+    for suffix in priorities {
+        let suffix_lower = suffix.to_ascii_lowercase();
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let url = asset.get("browser_download_url").and_then(|v| v.as_str()).unwrap_or("");
+            if !name.is_empty()
+                && url.starts_with("https://github.com/CenkerSipahi/PDFCake/releases/download/")
+                && name.to_ascii_lowercase().ends_with(&suffix_lower)
+            {
+                return (Some(url.to_string()), Some(name.to_string()));
+            }
+        }
+    }
+    (None, None)
+}
+
+#[tauri::command]
+pub async fn download_and_install_update(
+    app: tauri::AppHandle,
+    url: String,
+    filename: String,
+) -> Result<String, String> {
+    if !url.starts_with("https://github.com/CenkerSipahi/PDFCake/releases/download/") {
+        return Err("Refused untrusted update download URL.".to_string());
+    }
+    let safe_name = Path::new(&filename)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Invalid update installer filename.".to_string())?
+        .to_string();
+    let lower = safe_name.to_ascii_lowercase();
+    let allowed = lower.ends_with(".exe")
+        || lower.ends_with(".msi")
+        || lower.ends_with(".dmg")
+        || lower.ends_with(".appimage")
+        || lower.ends_with(".deb");
+    if !allowed {
+        return Err("Unsupported installer file extension.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent(format!("PDFCake/{}", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(180))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("Download failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Download returned HTTP {}.", resp.status().as_u16()));
+    }
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed reading installer bytes: {e}"))?;
+
+    let dir = std::env::temp_dir().join("PDFCake-Updates");
+    fs::create_dir_all(&dir).map_err(|e| format!("Temp dir error: {e}"))?;
+    let dest = dir.join(&safe_name);
+    fs::write(&dest, &bytes).map_err(|e| format!("Write installer error: {e}"))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        if lower.ends_with(".msi") {
+            Command::new("msiexec").arg("/i").arg(&dest).spawn()
+                .map_err(|e| format!("Failed to launch MSI installer: {e}"))?;
+        } else {
+            Command::new(&dest).spawn()
+                .map_err(|e| format!("Failed to launch installer: {e}"))?;
+        }
+        let dest_str = dest.display().to_string();
+        app.exit(0);
+        return Ok(dest_str);
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open").arg(&dest).spawn()
+            .map_err(|e| format!("Failed to open DMG: {e}"))?;
+        let _ = app;
+        return Ok(dest.display().to_string());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let _ = Command::new("xdg-open").arg(&dest).spawn();
+        let _ = app;
+        return Ok(dest.display().to_string());
+    }
 }
 
 #[tauri::command]
