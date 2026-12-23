@@ -3,9 +3,13 @@
 > **Language / Dil:** English | [Türkçe (Özellikler)](../tr/OZELLIKLER.md)  
 > **Navigation:** [README](../../README.md) · [How It Works](HOW_IT_WORKS.md) · [Marketing](MARKETING.md) · [Changelog](../../CHANGELOG.md)
 
-This document describes all features implemented in **PDFCake `v0.1.0`**.
+This document describes all features implemented in **PDFCake `v0.1.1`**.
 
-> **Screenshots Note:** Post-build desktop PNG screenshots will be placed under `docs/assets/` after the packaged desktop builds are captured.
+| Warm Paper (Light) | Charcoal (Dark) + Soft Invert |
+| :---: | :---: |
+| ![Warm Paper Light reader](../assets/light-reader.png) | ![Charcoal Dark with Soft invert](../assets/dark-soft-invert.png) |
+| **Warm Sepia + Search (`Ctrl+F`)** | **Command Palette (`Ctrl+K`)** |
+| ![Warm sepia with search](../assets/warm-sepia-search.png) | ![Command Palette](../assets/command-palette.png) |
 
 ---
 
@@ -83,8 +87,8 @@ Available from the floating viewport toolbar:
 
 ---
 
-## 7. Known Scope & Limitations in `v0.1.0`
+## 7. Known Scope & Limitations in `v0.1.1`
 
 - **Encrypted / Password-Protected PDFs:** The Rust `lopdf` backend explicitly rejects encrypted PDFs (`"Encrypted PDFs are not supported"`) rather than attempting decryption.
-- **Digital Signatures & Interactive AcroForms:** Filling/signing cryptographic PDF forms is not part of `v0.1.0`.
+- **Digital Signatures & Interactive AcroForms:** Filling/signing cryptographic PDF forms is not part of `v0.1.1`.
 - **Platform Binaries:** Build scripts target Windows, macOS, and Linux via Tauri v2 (`npm run tauri build`).

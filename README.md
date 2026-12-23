@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.1.0-1F242D.svg" alt="Version 0.1.0" />
+  <img src="https://img.shields.io/badge/Version-0.1.1-1F242D.svg" alt="Version 0.1.1" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -47,7 +47,7 @@ PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](publi
 
 | Concept | Preview | Direction | SVG File |
 | :--- | :---: | :--- | :--- |
-| **Concept 1 — Layered Slice** *(active)* | <img src="public/brand/concepts/concept-1-layered-slice.svg" alt="Concept 1: Layered Cake Page Slice" width="56" /> | Stacked paper & sponge layers with terracotta and golden-apricot warmth | [concept-1-layered-slice.svg](public/brand/concepts/concept-1-layered-slice.svg) |
+| **Concept 1 — Layered Slice** *(finalized active brand mark)* | <img src="public/brand/concepts/concept-1-layered-slice.svg" alt="Concept 1: Layered Cake Page Slice" width="56" /> | Stacked paper & sponge layers with terracotta and golden-apricot warmth | [concept-1-layered-slice.svg](public/brand/concepts/concept-1-layered-slice.svg) |
 | **Concept 2 — Folded Ribbon** | <img src="public/brand/concepts/concept-2-folded-ribbon.svg" alt="Concept 2: Origami Folded P-Ribbon" width="56" /> | Origami "P" ribbon with a charcoal spine and folded dog-ear corner | [concept-2-folded-ribbon.svg](public/brand/concepts/concept-2-folded-ribbon.svg) |
 | **Concept 3 — Minimal Monogram** | <img src="public/brand/concepts/concept-3-minimal-monogram.svg" alt="Concept 3: Minimal Stacked Sheet Monogram" width="56" /> | Three cascading document sheets with a clean dog-ear fold | [concept-3-minimal-monogram.svg](public/brand/concepts/concept-3-minimal-monogram.svg) |
 
@@ -55,7 +55,13 @@ PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](publi
 
 ## Desktop Screenshots
 
-> **Note (`v0.1.0`):** Post-build desktop screenshots (Light & Dark themes, Page Tools, Metadata Stripper, and Annotation toolbar) will be placed under `docs/assets/` once the packaged desktop binaries are captured on target platforms.
+| Warm Paper (Light) Reader | Charcoal (Dark) + Soft Invert |
+| :---: | :---: |
+| ![PDFCake Warm Paper Light theme reader](docs/assets/light-reader.png) | ![PDFCake Charcoal Dark theme with Soft invert reading filter](docs/assets/dark-soft-invert.png) |
+| **Warm Sepia + Inline Search (`Ctrl+F`)** | **Command Palette (`Ctrl+K`)** |
+| ![PDFCake Warm sepia reading filter with inline search bar showing 1/9 matches](docs/assets/warm-sepia-search.png) | ![PDFCake Command Palette overlay in dark theme](docs/assets/command-palette.png) |
+
+*Captured at `1280×820` running the built `pdfcake-sample-guide.pdf` document.*
 
 ---
 

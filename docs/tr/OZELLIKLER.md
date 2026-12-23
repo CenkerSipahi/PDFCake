@@ -3,9 +3,13 @@
 > **Dil / Language:** [English (Features)](../en/FEATURES.md) | Türkçe  
 > **Gezinme:** [README](../../README.md) · [Nasıl Çalışır?](NASIL_CALISIR.md) · [Pazarlama](PAZARLAMA.md) · [Değişiklik Geçmişi](../../CHANGELOG.md)
 
-Bu belge **PDFCake `v0.1.0`** sürümünde sunulan tüm özellikleri açıklar.
+Bu belge **PDFCake `v0.1.1`** sürümünde sunulan tüm özellikleri açıklar.
 
-> **Ekran Görüntüsü Notu:** Paketlenmiş masaüstü sürümleri oluşturulduktan sonra masaüstü ekran görüntüleri `docs/assets/` dizinine eklenecektir.
+| Warm Paper (Açık Tema) | Charcoal (Koyu Tema) + Yumuşak Ters Çevirme |
+| :---: | :---: |
+| ![Warm Paper Açık Tema](../assets/light-reader.png) | ![Charcoal Koyu Tema ve Yumuşak Ters Çevirme](../assets/dark-soft-invert.png) |
+| **Sıcak Sepya + Arama (`Ctrl+F`)** | **Komut Paleti (`Ctrl+K`)** |
+| ![Sıcak Sepya ve Arama Çubuğu](../assets/warm-sepia-search.png) | ![Komut Paleti](../assets/command-palette.png) |
 
 ---
 
@@ -83,8 +87,8 @@ Görüntüleme alanı üzerindeki yüzen araç çubuğundan erişilir:
 
 ---
 
-## 7. `v0.1.0` Kapsam Sınırları
+## 7. `v0.1.1` Kapsam Sınırları
 
 - **Şifreli / Parola Korumalı PDF'ler:** Rust `lopdf` motoru şifreli PDF dosyalarını çözmeye çalışmak yerine açıkça reddeder (`"Encrypted PDFs are not supported"`).
-- **Kriptografik İmzalar ve Etkileşimli AcroFormlar:** Dijital imza ve form doldurma işlemleri `v0.1.0` kapsamına dahil değildir.
+- **Kriptografik İmzalar ve Etkileşimli AcroFormlar:** Dijital imza ve form doldurma işlemleri `v0.1.1` kapsamına dahil değildir.
 - **Platform Paketleri:** Derleme betikleri Tauri v2 (`npm run tauri build`) üzerinden Windows, macOS ve Linux hedeflerini destekler.

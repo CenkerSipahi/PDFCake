@@ -27,7 +27,7 @@
 
 - Doğrulanmamış RAM tüketimi, açılış süresi veya diğer PDF yazılımlarıyla sentetik hız kıyaslama rakamları **paylaşmayın**.
 - Bunun yerine mimari gerçekleri vurgulayın: `96 MB` / `16 MB` bayt bütçeli LRU canvas önbellekleri, `±1` görünür sayfa sanallaştırması, Rust atomik dosya kaydı ve sıfır AGPL/GPL bağımlılığı.
-- `docs/assets/` altında derleme sonrası PNG ekran görüntüleri yer alana kadar ekran görüntüsü varlığı iddia etmeyin.
+- **Canlı Ekran Görüntüleri:** Derlenmiş uygulamadan alınan 4 adet `1280×820` ekran görüntüsü `docs/assets/` altında yer alır (`light-reader.png`, `dark-soft-invert.png`, `warm-sepia-search.png`, `command-palette.png`).
 
 ---
 
@@ -40,11 +40,11 @@
 
 ### Geliştirici Toplulukları / Blog Duyuru Taslağı
 
-> **Başlık:** PDFCake v0.1.0: Tauri v2, Rust ve Svelte 5 ile Hafif ve Yerel Öncelikli Masaüstü PDF Stüdyosu (MIT)
+> **Başlık:** PDFCake v0.1.1: Tauri v2, Rust ve Svelte 5 ile Hafif ve Yerel Öncelikli Masaüstü PDF Stüdyosu (MIT)
 >
 > Günlük PDF işleri — temiz bir arayüzde belge okumak, önemli yerleri işaretlemek, iki PDF'i birleştirmek, belirli sayfaları ayıklamak veya paylaşım öncesi meta verileri silmek — çoğu zaman kullanıcıları reklam dolu bulut sitelerine ya da hantal yazılımlara mecbur bırakıyor.
 >
-> **PDFCake v0.1.0** (`https://github.com/CenkerSipahi/PDFCake`) bu soruna tamamen yerel ve MIT lisanslı bir masaüstü çözümü sunuyor:
+> **PDFCake v0.1.1** (`https://github.com/CenkerSipahi/PDFCake`) bu soruna tamamen yerel ve MIT lisanslı bir masaüstü çözümü sunuyor:
 > - **Tauri v2 + Rust (`lopdf`) çekirdeği:** `merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata` ve `strip_metadata` komutlarını yol doğrulama ve atomik geçici dosya yazımıyla yerel olarak çalıştırır.
 > - **Sınırlı bellekli PDF.js görüntüleyici:** Görünür sayfa sanallaştırması (`±1` tampon) ve tahliye edilen canvas belleklerini anında sıfırlayan bayt bütçeli LRU önbellekleri (`96 MB` ana görünüm, `16 MB` küçük resimler).
 > - **`bridge.ts` ile temiz `pdf-lib` yedeği:** Vurgulama, yapışkan not, serbest çizim ve metin açıklamalarını PDF'e gömer; ayrıca masaüstü kabuğu olmadan tarayıcıda çalışabilmeyi sağlar.
@@ -53,7 +53,7 @@
 
 ### Kısa Sosyal Medya Paylaşımı (X / LinkedIn)
 
-> **PDFCake v0.1.0** yayında — PDF belgeleri için sade netlik.
+> **PDFCake v0.1.1** yayında — PDF belgeleri için sade netlik.
 >
 > - %100 yerel: bulut yüklemesi yok, hesap istemi yok
 > - Okuma, arama, açıklama ekleme, birleştirme, bölme, döndürme, PNG/JPEG dışa aktarma ve meta veri temizliği
