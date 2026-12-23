@@ -1,8 +1,13 @@
 <p align="center">
-  <img src="public/brand/logo-mark.svg" alt="PDFCake logo" width="84" />
+  <img src="public/brand/logo-mark.svg" alt="PDFCake logo" width="80" />
 </p>
 
-<h1 align="center">PDFCake</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/wordmark-dark.svg" />
+    <img src="public/brand/wordmark.svg" alt="PDFCake" width="172" />
+  </picture>
+</p>
 
 <p align="center">
   <strong>Quiet clarity for PDF documents.</strong><br />
