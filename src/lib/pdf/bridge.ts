@@ -5,6 +5,7 @@ import type {
   OcrResult,
   PagePlanItem,
   PdfMetadata,
+  UpdateInfo,
 } from '../types';
 import {
   compressPdfBytes,
@@ -370,4 +371,61 @@ export async function runPageOcr(
   } finally {
     await worker.terminate();
   }
+}
+
+export async function checkForUpdates(): Promise<UpdateInfo> {
+  const fallback: UpdateInfo = {
+    currentVersion: '0.3.0',
+    latestVersion: '0.3.0',
+    hasUpdate: false,
+    releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
+    releaseNotes: '',
+  };
+  if (isTauri()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<UpdateInfo>('check_for_updates');
+  }
+  try {
+    const res = await fetch('https://api.github.com/repos/CenkerSipahi/PDFCake/releases/latest');
+    if (!res.ok) return { ...fallback, releaseNotes: `GitHub returned HTTP ${res.status}.` };
+    const data = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
+    const latest = (data.tag_name ?? '0.3.0').replace(/^[vV]/, '');
+    return {
+      currentVersion: '0.3.0',
+      latestVersion: latest,
+      hasUpdate: latest !== '0.3.0' && latest.localeCompare('0.3.0', undefined, { numeric: true }) > 0,
+      releaseUrl: data.html_url ?? fallback.releaseUrl,
+      releaseNotes: (data.body ?? '').slice(0, 800),
+    };
+  } catch {
+    return { ...fallback, releaseNotes: 'Could not reach GitHub Releases (offline).' };
+  }
+}
+
+export async function pickOutputDirectory(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const dir = await open({ directory: true, multiple: false });
+  return typeof dir === 'string' ? dir : null;
+}
+
+export async function writeBytesToPath(filePath: string, bytes: Uint8Array): Promise<void> {
+  const { writeFile } = await import('@tauri-apps/plugin-fs');
+  await writeFile(filePath, bytes);
+}
+
+export async function saveTextFile(content: string, suggestedName: string): Promise<string | null> {
+  const bytes = new TextEncoder().encode(content);
+  if (isTauri()) {
+    const [{ save }, { writeFile }] = await Promise.all([
+      import('@tauri-apps/plugin-dialog'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    const out = await save({ defaultPath: suggestedName });
+    if (!out) return null;
+    await writeFile(out, bytes);
+    return out;
+  }
+  downloadBlob(suggestedName, new Blob([bytes], { type: 'text/plain;charset=utf-8' }));
+  return suggestedName;
 }

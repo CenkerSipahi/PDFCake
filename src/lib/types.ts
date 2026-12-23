@@ -95,6 +95,26 @@ export interface SavedSignature {
   createdAt: number;
 }
 
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  releaseNotes: string;
+}
+
+export interface DiffLine {
+  type: 'same' | 'add' | 'del';
+  text: string;
+}
+
+export interface PageDiffResult {
+  page: number;
+  lines: DiffLine[];
+  additions: number;
+  deletions: number;
+}
+
 export interface PdfTab {
   id: string;
   title: string;

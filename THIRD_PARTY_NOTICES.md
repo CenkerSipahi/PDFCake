@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-**PDFCake** (`v0.2.0`) is licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
+**PDFCake** (`v0.3.0`) is licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
 
 PDFCake is built exclusively on permissive open-source dependencies (**MIT**, **Apache-2.0**, and **ISC**).  
 **Core Dependency License Policy:** PDFCake contains **zero AGPL or GPL core dependencies**.
@@ -18,6 +18,8 @@ PDFCake is built exclusively on permissive open-source dependencies (**MIT**, **
 | **lopdf** | `lopdf` | `0.42` | **MIT** | Native Rust PDF parsing, merging, splitting, compression, AES-256 encryption/decryption, and metadata stripping |
 | **getrandom** | `getrandom` | `0.3` | **MIT OR Apache-2.0** | OS CSPRNG 32-byte key generation for AES-256 PDF encryption |
 | **tesseract.js** | `tesseract.js` | `^7.0.0` | **Apache-2.0** | In-app offline OCR fallback (Turkish / English) when Tesseract CLI is not installed |
+| **node-forge** | `node-forge` | `^1.4.5` | **BSD-3-Clause** | X.509 RSA-2048 `.p12` generation, detached PKCS#7 PDF signing, and digest verification |
+| **reqwest** | `reqwest` | `0.13` | **MIT OR Apache-2.0** | Async HTTPS GitHub Release update checker in Rust core |
 | **lucide-svelte** | `lucide-svelte` | `^0.460.0` | **ISC** | UI iconography |
 | **Tailwind CSS** | `tailwindcss` | `^3.4.15` | **MIT** | Design token styling and responsive layout utilities |
 

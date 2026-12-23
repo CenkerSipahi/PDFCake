@@ -58,6 +58,16 @@ pub struct OcrResult {
     pub engine: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_url: String,
+    pub release_notes: String,
+}
+
 fn has_pdf_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
@@ -887,6 +897,91 @@ pub fn run_ocr_local(png_bytes: Vec<u8>, lang: String) -> Result<OcrResult, Stri
     }
 }
 
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let cleaned = raw.trim().trim_start_matches(['v', 'V']);
+    let core = cleaned.split('-').next()?.split('+').next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch))
+}
+
+fn is_newer_semver(current: &str, latest: &str) -> bool {
+    match (parse_semver(current), parse_semver(latest)) {
+        (Some(c), Some(l)) => l > c,
+        _ => false,
+    }
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateInfo, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let fallback_url = "https://github.com/CenkerSipahi/PDFCake/releases".to_string();
+
+    let client = reqwest::Client::builder()
+        .user_agent(format!("PDFCake/{current}"))
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|e| format!("Failed to initialize HTTP client: {e}"))?;
+
+    let resp = client
+        .get("https://api.github.com/repos/CenkerSipahi/PDFCake/releases/latest")
+        .send()
+        .await;
+
+    let Ok(response) = resp else {
+        return Ok(UpdateInfo {
+            current_version: current.clone(),
+            latest_version: current,
+            has_update: false,
+            release_url: fallback_url,
+            release_notes: "Could not reach GitHub Releases (offline or rate-limited).".to_string(),
+        });
+    };
+
+    if !response.status().is_success() {
+        return Ok(UpdateInfo {
+            current_version: current.clone(),
+            latest_version: current,
+            has_update: false,
+            release_url: fallback_url,
+            release_notes: format!("GitHub Releases returned HTTP {}.", response.status().as_u16()),
+        });
+    }
+
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| format!("Invalid GitHub release JSON: {e}"))?;
+    let tag = body
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&current)
+        .to_string();
+    let html_url = body
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&fallback_url)
+        .to_string();
+    let notes = body
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .chars()
+        .take(800)
+        .collect::<String>();
+
+    let has_update = is_newer_semver(&current, &tag);
+    Ok(UpdateInfo {
+        current_version: current,
+        latest_version: tag.trim_start_matches(['v', 'V']).to_string(),
+        has_update,
+        release_url: html_url,
+        release_notes: notes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1224,5 +1319,15 @@ mod tests {
         assert!(!decrypted_doc.is_encrypted());
         assert_eq!(decrypted_doc.get_pages().len(), 2);
         assert!(page_text_marker(&decrypted_doc, 1).contains("Page 1"));
+    }
+
+    #[test]
+    fn compares_semver_versions_for_updates() {
+        assert!(is_newer_semver("0.2.0", "v0.3.0"));
+        assert!(is_newer_semver("0.3.0", "1.0.0"));
+        assert!(is_newer_semver("0.3.0", "0.3.1"));
+        assert!(!is_newer_semver("0.3.0", "v0.3.0"));
+        assert!(!is_newer_semver("0.3.0", "v0.2.9"));
+        assert!(!is_newer_semver("0.3.0", "invalid"));
     }
 }

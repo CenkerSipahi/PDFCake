@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    BookOpen,
     ChevronDown,
     ChevronUp,
     Clock,
@@ -54,6 +55,8 @@
     activeTool: AnnotationTool;
     activeSignatureUrl: string;
     sidebarOpen: boolean;
+    bookView: boolean;
+    onToggleBookView: () => void;
     onToolChange: (tool: AnnotationTool) => void;
     onCloseSearch: () => void;
     onCurrentPageChange: (page: number) => void;
@@ -88,6 +91,8 @@
     activeTool,
     activeSignatureUrl,
     sidebarOpen,
+    bookView,
+    onToggleBookView,
     onToolChange,
     onCloseSearch,
     onCurrentPageChange,
@@ -171,6 +176,7 @@
   );
   const renderedSignature = new Map<string, string>();
   const renderGeneration = new Map<number, number>();
+  const activeRenderTasks = new Map<number, { cancel: () => void }>();
 
   // Annotation drafting state
   let highlightDraft = $state<{
@@ -214,6 +220,10 @@
     const tabId = activeTab?.id ?? '';
     pageCache.clear();
     renderedSignature.clear();
+    for (const task of activeRenderTasks.values()) {
+      try { task.cancel(); } catch { /* ignore */ }
+    }
+    activeRenderTasks.clear();
     visiblePages = [1, 2];
     searchMatches = [];
     searchIndex = 0;
@@ -276,12 +286,25 @@
         continue;
       }
 
+      const prevTask = activeRenderTasks.get(pageNum);
+      if (prevTask) {
+        try { prevTask.cancel(); } catch { /* ignore */ }
+        activeRenderTasks.delete(pageNum);
+      }
+
       const gen = (renderGeneration.get(pageNum) ?? 0) + 1;
       renderGeneration.set(pageNum, gen);
 
-      void renderPageToCanvas(doc, pageNum, canvas, zoom, rotation)
+      void renderPageToCanvas(doc, pageNum, canvas, zoom, rotation, (task) => {
+        if (renderGeneration.get(pageNum) !== gen) {
+          try { task.cancel(); } catch { /* ignore */ }
+          return;
+        }
+        activeRenderTasks.set(pageNum, task);
+      })
         .then((res) => {
           if (renderGeneration.get(pageNum) !== gen) return;
+          activeRenderTasks.delete(pageNum);
           pageCache.set(cacheKey, canvas, res.byteEstimate);
           renderedSignature.set(cacheKey, sig);
           pageSizeMap = {
@@ -293,7 +316,9 @@
           };
         })
         .catch(() => {
-          // Ignore cancelled renders during rapid zoom/scroll
+          if (renderGeneration.get(pageNum) === gen) {
+            activeRenderTasks.delete(pageNum);
+          }
         });
     }
   });
@@ -820,6 +845,18 @@
         </button>
         <button
           type="button"
+          onclick={onToggleBookView}
+          class={[
+            'inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors',
+            bookView ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+          ].join(' ')}
+          title={bookView ? $t.singleView : $t.bookView}
+          aria-label={bookView ? $t.singleView : $t.bookView}
+        >
+          <BookOpen size={14} strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
           onclick={onOpenTools}
           class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
           title={$t.tools}
@@ -981,7 +1018,11 @@
 
     <!-- Virtualized scrollable page canvas -->
     <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-auto px-6 py-6">
-      <div class="mx-auto flex flex-col items-center gap-6">
+      <div
+        class={bookView
+          ? 'mx-auto grid max-w-fit grid-cols-1 items-start justify-items-center gap-6 lg:grid-cols-2'
+          : 'mx-auto flex flex-col items-center gap-6'}
+      >
         {#each pages as pageNum (pageNum)}
           {@const rot = activeTab.rotationByPage[pageNum] ?? 0}
           {@const est = getEstimatedSize(pageNum, activeTab.zoom, rot)}

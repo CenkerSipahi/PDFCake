@@ -17,6 +17,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.0] — Edit Studio, PDF Diff, Book Spread, Batch Studio, Conversion Hub, X.509 Signing & Update Checker
+
+### Added
+
+- **Edit Studio (`EditStudioModal.svelte`):** Angled translucent **Watermarks**, dynamic **Header & Footer** (`{page}` / `{total}`), **PNG/JPEG Image Insertion**, and **Styled Text Boxes** (`Helvetica` / `Times` / `Courier`, size, color, optional border).
+- **PDF Compare (`CompareModal.svelte`) & Two-Page Book Spread:** Per-page LCS line diff comparing the active PDF against another tab or disk file (`+add` / `-del` highlights and changed-page counter), plus a side-by-side book spread toggle in the right utility rail.
+- **Batch Studio (`BatchModal.svelte`):** Queue multiple PDFs or open tabs for one-pass Compress, Strip Metadata, Watermark, or AES-256 Encrypt with live progress bar.
+- **Conversion Hub (`ConvertModal.svelte`):** Multi-image `PNG/JPEG → PDF` (`A4` / `Letter` / `Fit`), `Markdown → PDF`, and `PDF → TXT / Markdown` extractor.
+- **X.509 / `.p12` PKCS#7 Digital Signatures (`src/lib/pdf/pkcs7Sign.ts`, `SignCertModal.svelte`):** RSA-2048 self-signed `.p12` generator, real `/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached` PDF signing with exact patched `/ByteRange`, and SHA-256 digest tamper-detection verifier.
+- **Update Checker (`check_for_updates`, `UpdateModal.svelte`):** Async Rust `reqwest` SemVer checker against GitHub Releases latest tag with graceful offline handling.
+
+### Fixed
+
+- **PDF.js Concurrent Render Overlap on Rapid Zoom:** Added `activeRenderTasks` cancellation in `PdfViewport.svelte` and `ctx.setTransform(1, 0, 0, 1, 0, 0)` reset in `viewerEngine.ts` so rapid zoom steps or spread switches never interleave on a shared `<canvas>`.
+
+### Updated
+
+- Regenerated `docs/assets/pdfcake-demo.gif`, added `book-spread.png`, `studio-edit.png`, and `tools-cert-sign.png`, and refreshed all 8 EN/TR PDF documents (`ACROBAT_COMPARISON.pdf` / `ACROBAT_KARSILASTIRMA.pdf` updated for `v0.3.0`).
+- Bumped version to `0.3.0` across `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `README.md`, and `THIRD_PARTY_NOTICES.md`.
+
+### Verified
+
+- **Rust Unit Tests (`cargo test`):** `8 passed; 0 failed` on Windows (added `compares_semver_versions_for_updates`; `rejects_symlink_paths` runs on Unix).
+- **Frontend Verification:** `svelte-check` (`0 errors`), `vitest run` (`13/13 passed` including full X.509 PKCS#7 signing + tamper detection round-trip), and `vite build` clean.
+
+---
+
 ## [0.2.0] — Acrobat-Style Frameless UI, Security Suite, Offline OCR & PDF Docs
 
 ### Added

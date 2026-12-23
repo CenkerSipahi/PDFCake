@@ -26,6 +26,10 @@
     X,
     FileArchive,
     ClipboardList,
+    GitCompare,
+    Layers3,
+    Award,
+    RefreshCw,
   } from 'lucide-svelte';
   import { lang, t, toggleLanguage } from '../i18n';
   import { isTauri } from '../pdf/bridge';
@@ -44,6 +48,12 @@
     onOpenFiles: () => void;
     onOpenSample: () => void;
     onOpenTools: (tab?: 'merge' | 'split' | 'compress' | 'export') => void;
+    onOpenEditStudio: () => void;
+    onOpenConvert: () => void;
+    onOpenCompare: () => void;
+    onOpenBatch: () => void;
+    onOpenCertSign: () => void;
+    onOpenUpdates: () => void;
     onOpenForms: () => void;
     onOpenSignature: () => void;
     onOpenProtect: (tab?: 'encrypt' | 'redact' | 'ocr') => void;
@@ -70,6 +80,12 @@
     onOpenFiles,
     onOpenSample,
     onOpenTools,
+    onOpenEditStudio,
+    onOpenConvert,
+    onOpenCompare,
+    onOpenBatch,
+    onOpenCertSign,
+    onOpenUpdates,
     onOpenForms,
     onOpenSignature,
     onOpenProtect,
@@ -229,6 +245,18 @@
           </button>
           <button type="button" onclick={() => runMenuAction(() => onOpenProtect('ocr'))} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
             <ScanText size={13} /> {$t.tabOcr}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenCompare)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <GitCompare size={13} /> {$t.ribbonCompare}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenBatch)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Layers3 size={13} /> {$t.batchTitle}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenCertSign)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Award size={13} /> {$t.ribbonCertSign}
+          </button>
+          <button type="button" onclick={() => runMenuAction(onOpenUpdates)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <RefreshCw size={13} /> {$t.checkUpdates}
           </button>
           <div class="my-1 h-px bg-line"></div>
           <button type="button" onclick={() => runMenuAction(onToggleTheme)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
@@ -405,7 +433,7 @@
       </button>
       <button
         type="button"
-        onclick={() => onOpenTools('split')}
+        onclick={onOpenEditStudio}
         disabled={!activeTab}
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
       >
@@ -414,12 +442,37 @@
       </button>
       <button
         type="button"
-        onclick={() => onOpenTools('compress')}
-        disabled={!activeTab}
-        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+        onclick={onOpenConvert}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
       >
         <FileArchive size={13} strokeWidth={1.8} />
         <span>{$t.ribbonConvert}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenCompare}
+        disabled={!activeTab}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+      >
+        <GitCompare size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonCompare}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenBatch}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+      >
+        <Layers3 size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonBatch}</span>
+      </button>
+      <button
+        type="button"
+        onclick={onOpenCertSign}
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        title={$t.signCertTitle}
+      >
+        <Award size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonCertSign}</span>
       </button>
       <button
         type="button"

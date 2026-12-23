@@ -54,6 +54,7 @@ export async function renderPageToCanvas(
     throw new Error('Could not acquire 2D canvas context.');
   }
 
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -207,6 +208,7 @@ export async function exportPageToImageBlob(
     throw new Error('Could not acquire 2D canvas context for export.');
   }
 
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -267,6 +269,7 @@ export async function renderPageWithRedactionsPngBytes(
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Could not acquire 2D canvas context for redaction.');
 
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvasContext: ctx, viewport }).promise;
@@ -287,4 +290,32 @@ export async function renderPageWithRedactionsPngBytes(
   canvas.width = 0;
   canvas.height = 0;
   return new Uint8Array(await blob.arrayBuffer());
+}
+
+/**
+ * Extracts text content line-by-line for every page (used by PDF Compare and PDF -> TXT/MD export).
+ */
+export async function extractAllPagesText(doc: LoadedPdfDocument): Promise<string[]> {
+  const pagesText: string[] = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    const lines: string[] = [];
+    let current = '';
+    let lastY: number | null = null;
+    for (const item of content.items) {
+      if (!('str' in item)) continue;
+      const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
+      if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+        if (current.trim()) lines.push(current.trim());
+        current = item.str;
+      } else {
+        current += (current && item.str ? ' ' : '') + item.str;
+      }
+      lastY = y;
+    }
+    if (current.trim()) lines.push(current.trim());
+    pagesText.push(lines.join('\n'));
+  }
+  return pagesText;
 }

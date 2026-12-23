@@ -2,11 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { ByteBudgetLruCache } from '../src/lib/pdf/lruCache';
 import {
+  addHeaderFooterToPdf,
+  addStyledTextToPdf,
+  addWatermarkToPdf,
   compressPdfBytes,
+  computeLineDiff,
   createSamplePdf,
   extractPdfPages,
   fillFormFields,
+  imagesToPdf,
+  insertImageIntoPdf,
   inspectFormFields,
+  markdownToPdf,
   mergePdfBytes,
   parsePageRange,
   readPdfMetadata,
@@ -14,6 +21,11 @@ import {
   stripPdfMetadata,
   transformPdfPages,
 } from '../src/lib/pdf/webOps';
+import {
+  generateSelfSignedP12,
+  signPdfWithP12,
+  verifyPdfSignatures,
+} from '../src/lib/pdf/pkcs7Sign';
 import { en, tr } from '../src/lib/i18n';
 import type { AnnotationItem } from '../src/lib/types';
 
@@ -243,6 +255,100 @@ describe('webOps PDF pipeline', () => {
       },
     ]);
     expect(out.byteLength).toBeGreaterThan(sample.byteLength);
+  });
+
+  it('applies watermark, header/footer, image insertion, and styled text', async () => {
+    const sample = await createSamplePdf();
+    const wm = await addWatermarkToPdf(sample, {
+      text: 'CONFIDENTIAL',
+      opacity: 0.2,
+      angle: 45,
+      pageRange: '1-2',
+    });
+    expect(wm.byteLength).toBeGreaterThan(sample.byteLength);
+
+    const hf = await addHeaderFooterToPdf(wm, {
+      headerLeft: 'PDFCake',
+      footerRight: '{page} / {total}',
+    });
+    expect(hf.byteLength).toBeGreaterThan(wm.byteLength);
+
+    const tinyPng = Uint8Array.from(
+      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
+      (c) => c.charCodeAt(0),
+    );
+    const withImg = await insertImageIntoPdf(hf, {
+      imageBytes: tinyPng,
+      mimeType: 'image/png',
+      pageNum: 1,
+      xRatio: 0.1,
+      yRatio: 0.1,
+      widthRatio: 0.2,
+    });
+    expect(withImg.byteLength).toBeGreaterThan(hf.byteLength);
+
+    const withText = await addStyledTextToPdf(withImg, {
+      pageNum: 1,
+      text: 'Reviewed OK',
+      xRatio: 0.15,
+      yRatio: 0.25,
+      fontFamily: 'times',
+      fontSize: 14,
+      color: '#D95D39',
+      withBox: true,
+    });
+    expect(withText.byteLength).toBeGreaterThan(withImg.byteLength);
+  });
+
+  it('converts images and markdown into valid PDFs and computes line diffs', async () => {
+    const tinyPng = Uint8Array.from(
+      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
+      (c) => c.charCodeAt(0),
+    );
+    const fromImgs = await imagesToPdf(
+      [
+        { bytes: tinyPng, mimeType: 'image/png' },
+        { bytes: tinyPng, mimeType: 'image/png' },
+      ],
+      'a4',
+      24,
+    );
+    expect((await PDFDocument.load(fromImgs)).getPageCount()).toBe(2);
+
+    const fromMd = await markdownToPdf(
+      '# Title\n\n## Section\n\nParagraph text here.\n\n- Item one\n- Item two\n\n```\nconst x = 1;\n```',
+      'Notes',
+    );
+    expect((await PDFDocument.load(fromMd)).getPageCount()).toBe(1);
+
+    const diff = computeLineDiff('alpha\nbeta\ngamma', 'alpha\nBETA\ngamma\ndelta');
+    expect(diff.additions).toBe(2);
+    expect(diff.deletions).toBe(1);
+    expect(diff.lines.some((l) => l.type === 'same' && l.text === 'alpha')).toBe(true);
+  });
+
+  it('generates X.509 .p12, signs PDF (PKCS#7 detached), verifies valid digest, and detects tampering', async () => {
+    const sample = await createSamplePdf();
+    const { p12Bytes } = generateSelfSignedP12({
+      commonName: 'Cenker Test',
+      organization: 'PDFCake Lab',
+      password: 'secret-pass',
+    });
+    expect(p12Bytes.byteLength).toBeGreaterThan(500);
+
+    const signed = signPdfWithP12(sample, p12Bytes, 'secret-pass', 'Unit Test');
+    const verified = verifyPdfSignatures(signed);
+    expect(verified).toHaveLength(1);
+    expect(verified[0].signer).toBe('Cenker Test');
+    expect(verified[0].organization).toBe('PDFCake Lab');
+    expect(verified[0].digestValid).toBe(true);
+
+    // Tamper 1 byte inside the covered PDF content range and ensure verification catches it
+    const tampered = signed.slice();
+    tampered[40] = tampered[40] ^ 0xff;
+    const verifiedTampered = verifyPdfSignatures(tampered);
+    expect(verifiedTampered).toHaveLength(1);
+    expect(verifiedTampered[0].digestValid).toBe(false);
   });
 });
 

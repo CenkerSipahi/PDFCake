@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.2.0-1F242D.svg" alt="Version 0.2.0" />
+  <img src="https://img.shields.io/badge/Version-0.3.0-1F242D.svg" alt="Version 0.3.0" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -17,7 +17,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.2.0 walkthrough demo" width="840" />
+  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.3.0 walkthrough demo" width="840" />
 </p>
 
 ---
@@ -66,10 +66,12 @@ PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](publi
 | ![PDFCake Warm Paper Light theme reader](docs/assets/light-reader.png) | ![PDFCake Charcoal Dark theme with Soft invert reading filter](docs/assets/dark-soft-invert.png) |
 | **Warm Sepia + Inline Search (`Ctrl+F`)** | **Command Palette (`Ctrl+K`)** |
 | ![PDFCake Warm sepia reading filter with inline search bar showing 1/9 matches](docs/assets/warm-sepia-search.png) | ![PDFCake Command Palette overlay in dark theme](docs/assets/command-palette.png) |
-| **Protect, Redact & Offline OCR Modal** | **Demo Walkthrough (GIF)** |
-| ![PDFCake Protect Redact and OCR modal](docs/assets/tools-protect.png) | ![PDFCake animated walkthrough](docs/assets/pdfcake-demo.gif) |
+| **Protect, Redact & Offline OCR Modal** | **Two-Page Book Spread** |
+| ![PDFCake Protect Redact and OCR modal](docs/assets/tools-protect.png) | ![PDFCake Two-page book spread](docs/assets/book-spread.png) |
+| **Edit Studio (Watermark / Header / Image)** | **X.509 PKCS#7 Cert Sign (`.p12`)** |
+| ![PDFCake Edit Studio modal](docs/assets/studio-edit.png) | ![PDFCake X.509 digital signature modal](docs/assets/tools-cert-sign.png) |
 
-*Captured at `1280×820` running the built `v0.2.0` Acrobat-style interface.*
+*Captured at `1280×820` running the built `v0.3.0` Acrobat-style interface.*
 
 ---
 
@@ -85,7 +87,9 @@ PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](publi
 
 - **Acrobat-Style Frameless UI:** Custom 2-row titlebar with integrated PDF tabs, Menu dropdown, Home / Recent Files dashboard, custom Minimize/Maximize/Close window controls, floating left quick-tools rail, right utility rail, and smooth **`Ctrl + Mouse Wheel`** zoom.
 - **Compression, Forms & E-Sign:** Optimize PDFs (`Web` / `Balanced` / `Print` profiles), inspect/fill/flatten AcroForm fields, and stamp reusable Draw/Type/PNG signatures.
-- **AES-256 Lock, True Redaction & Offline OCR:** Native Rust `AES-256 (V5/R6)` encryption/decryption with password prompt on open, permanent 2× DPI raster redaction overwriting only marked pages, and offline Turkish/English OCR (`tesseract` CLI + `tesseract.js` fallback) with searchable text layer embedding.
+- **Edit Studio, PDF Diff & Book View:** Add angled watermarks, dynamic `{page}/{total}` headers/footers, PNG/JPEG images, and styled text boxes; compare any two PDFs with per-page LCS line diff; toggle side-by-side **two-page book spread** with cancelable PDF.js rendering.
+- **Batch Studio & Conversion Hub:** Run Compress / Metadata Strip / Watermark / AES-256 Encrypt across multiple PDFs in one pass; convert Images → PDF, Markdown → PDF, and PDF → TXT / Markdown.
+- **X.509 PKCS#7 Digital Signatures (`.p12`) & Update Checker:** Generate self-signed RSA-2048 `.p12` certificates, apply real detached SHA-256 PKCS#7 PDF signatures with `/ByteRange`, detect tampered bytes, and check GitHub Releases for updates via Rust `reqwest`.
 
 See [FEATURES.pdf (EN)](docs/en/FEATURES.pdf), [OZELLIKLER.pdf (TR)](docs/tr/OZELLIKLER.pdf), or [ACROBAT_KARSILASTIRMA.pdf (TR)](docs/tr/ACROBAT_KARSILASTIRMA.pdf) for the complete reference.
 

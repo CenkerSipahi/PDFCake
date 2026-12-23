@@ -1,20 +1,27 @@
 <script lang="ts">
   import {
+    Award,
+    BookOpen,
     ClipboardList,
     CornerDownLeft,
     Eraser,
     Eye,
     FileArchive,
+    FileCode2,
+    FileEdit,
     FilePlus2,
     FolderOpen,
+    GitCompare,
     Home,
     Image,
     Info,
     Languages,
     Layers,
+    Layers3,
     Moon,
     PenTool,
     Printer,
+    RefreshCw,
     RotateCw,
     Save,
     ScanText,
@@ -33,6 +40,13 @@
     | 'merge'
     | 'split'
     | 'compress'
+    | 'edit-studio'
+    | 'convert'
+    | 'compare'
+    | 'batch'
+    | 'cert-sign'
+    | 'book-view'
+    | 'check-updates'
     | 'forms'
     | 'signature'
     | 'protect'
@@ -83,6 +97,13 @@
     { id: 'merge', label: $t.cmdMerge, icon: Layers },
     { id: 'split', label: $t.cmdSplit, requiresDoc: true, icon: Scissors },
     { id: 'compress', label: $t.cmdCompress, requiresDoc: true, icon: FileArchive },
+    { id: 'edit-studio', label: $t.cmdEditStudio, requiresDoc: true, icon: FileEdit },
+    { id: 'convert', label: $t.cmdConvert, icon: FileCode2 },
+    { id: 'compare', label: $t.cmdCompare, requiresDoc: true, icon: GitCompare },
+    { id: 'batch', label: $t.cmdBatch, icon: Layers3 },
+    { id: 'cert-sign', label: $t.cmdCertSign, icon: Award },
+    { id: 'book-view', label: $t.cmdBookView, requiresDoc: true, icon: BookOpen },
+    { id: 'check-updates', label: $t.cmdCheckUpdates, icon: RefreshCw },
     { id: 'forms', label: $t.cmdForms, requiresDoc: true, icon: ClipboardList },
     { id: 'signature', label: $t.cmdSignature, requiresDoc: true, icon: PenTool },
     { id: 'protect', label: $t.cmdProtect, requiresDoc: true, icon: Shield },

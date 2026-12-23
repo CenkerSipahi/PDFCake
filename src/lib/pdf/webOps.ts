@@ -13,6 +13,7 @@ import type {
   AnnotationItem,
   CompressProfile,
   CompressResult,
+  DiffLine,
   FormFieldInfo,
   PagePlanItem,
   PdfMetadata,
@@ -508,6 +509,349 @@ export async function applyPermanentRedaction(
   return outDoc.save();
 }
 
+export interface WatermarkOptions {
+  text: string;
+  opacity?: number; // 0.05..0.9
+  angle?: number; // degrees e.g. 45
+  fontSize?: number;
+  color?: string;
+  pageRange?: string; // optional "1-3, 5"
+}
+
+export async function addWatermarkToPdf(
+  bytes: Uint8Array,
+  opts: WatermarkOptions,
+): Promise<Uint8Array> {
+  const safeText = sanitizeForWinAnsi(opts.text).trim();
+  if (!safeText) throw new Error('Watermark text cannot be empty.');
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const pages = doc.getPages();
+  const targetPages =
+    opts.pageRange && opts.pageRange.trim()
+      ? parsePageRange(opts.pageRange, pages.length)
+      : pages.map((_, i) => i + 1);
+  const [r, g, b] = hexToRgbTuple(opts.color ?? '#8A8A8A');
+  const size = Math.min(120, Math.max(12, opts.fontSize ?? 48));
+  const opacity = Math.min(0.95, Math.max(0.05, opts.opacity ?? 0.2));
+  const angle = opts.angle ?? 45;
+
+  for (const pNum of targetPages) {
+    const page = pages[pNum - 1];
+    if (!page) continue;
+    const { width, height } = page.getSize();
+    const textW = font.widthOfTextAtSize(safeText, size);
+    const rad = (angle * Math.PI) / 180;
+    const cx = width / 2;
+    const cy = height / 2;
+    page.drawText(safeText, {
+      x: cx - (textW / 2) * Math.cos(rad) + (size / 3) * Math.sin(rad),
+      y: cy - (textW / 2) * Math.sin(rad) - (size / 3) * Math.cos(rad),
+      size,
+      font,
+      color: rgb(r, g, b),
+      opacity,
+      rotate: degrees(angle),
+    });
+  }
+  return doc.save();
+}
+
+export interface HeaderFooterOptions {
+  headerLeft?: string;
+  headerCenter?: string;
+  headerRight?: string;
+  footerLeft?: string;
+  footerCenter?: string;
+  footerRight?: string;
+  fontSize?: number;
+  color?: string;
+}
+
+export async function addHeaderFooterToPdf(
+  bytes: Uint8Array,
+  opts: HeaderFooterOptions,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = doc.getPages();
+  const total = pages.length;
+  const size = Math.min(24, Math.max(7, opts.fontSize ?? 9));
+  const [r, g, b] = hexToRgbTuple(opts.color ?? '#5F636F');
+  const margin = 28;
+  const expand = (tpl: string | undefined, pageNum: number) =>
+    sanitizeForWinAnsi((tpl ?? '').replace(/\{page\}/gi, String(pageNum)).replace(/\{total\}/gi, String(total))).trim();
+
+  pages.forEach((page, idx) => {
+    const pageNum = idx + 1;
+    const { width, height } = page.getSize();
+    const slots: Array<{ text: string; align: 'left' | 'center' | 'right'; y: number }> = [
+      { text: expand(opts.headerLeft, pageNum), align: 'left', y: height - margin },
+      { text: expand(opts.headerCenter, pageNum), align: 'center', y: height - margin },
+      { text: expand(opts.headerRight, pageNum), align: 'right', y: height - margin },
+      { text: expand(opts.footerLeft, pageNum), align: 'left', y: margin - size / 2 },
+      { text: expand(opts.footerCenter, pageNum), align: 'center', y: margin - size / 2 },
+      { text: expand(opts.footerRight, pageNum), align: 'right', y: margin - size / 2 },
+    ];
+    for (const s of slots) {
+      if (!s.text) continue;
+      const tw = font.widthOfTextAtSize(s.text, size);
+      const x = s.align === 'left' ? margin : s.align === 'center' ? (width - tw) / 2 : width - margin - tw;
+      page.drawText(s.text, { x: Math.max(8, x), y: s.y, size, font, color: rgb(r, g, b) });
+    }
+  });
+  return doc.save();
+}
+
+export async function insertImageIntoPdf(
+  bytes: Uint8Array,
+  opts: {
+    imageBytes: Uint8Array;
+    mimeType: string;
+    pageNum: number;
+    xRatio: number; // 0..1
+    yRatio: number; // 0..1 from top
+    widthRatio: number; // 0.05..0.95
+  },
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = doc.getPages();
+  const idx = opts.pageNum - 1;
+  if (idx < 0 || idx >= pages.length) throw new Error(`Page ${opts.pageNum} is out of bounds.`);
+  const page = pages[idx];
+  const isPng = opts.mimeType.toLowerCase().includes('png');
+  const img = isPng ? await doc.embedPng(opts.imageBytes) : await doc.embedJpg(opts.imageBytes);
+  const { width, height } = page.getSize();
+  const targetW = Math.max(20, Math.min(width - 16, width * Math.min(0.95, Math.max(0.05, opts.widthRatio))));
+  const scale = targetW / Math.max(1, img.width);
+  const targetH = img.height * scale;
+  const x = Math.min(Math.max(0, opts.xRatio * width), Math.max(0, width - targetW));
+  const y = Math.min(Math.max(0, height - opts.yRatio * height - targetH), Math.max(0, height - targetH));
+  page.drawImage(img, { x, y, width: targetW, height: targetH });
+  return doc.save();
+}
+
+export async function addStyledTextToPdf(
+  bytes: Uint8Array,
+  opts: {
+    pageNum: number;
+    text: string;
+    xRatio: number;
+    yRatio: number;
+    fontFamily: 'helvetica' | 'times' | 'courier';
+    fontSize: number;
+    color: string;
+    withBox?: boolean;
+  },
+): Promise<Uint8Array> {
+  const safeText = sanitizeForWinAnsi(opts.text).trim();
+  if (!safeText) throw new Error('Text cannot be empty.');
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = doc.getPages();
+  const idx = opts.pageNum - 1;
+  if (idx < 0 || idx >= pages.length) throw new Error(`Page ${opts.pageNum} is out of bounds.`);
+  const page = pages[idx];
+  const fontEnum =
+    opts.fontFamily === 'times'
+      ? StandardFonts.TimesRoman
+      : opts.fontFamily === 'courier'
+        ? StandardFonts.Courier
+        : StandardFonts.Helvetica;
+  const font = await doc.embedFont(fontEnum);
+  const { width, height } = page.getSize();
+  const size = Math.min(72, Math.max(8, opts.fontSize));
+  const [r, g, b] = hexToRgbTuple(opts.color);
+  const x = Math.min(Math.max(8, opts.xRatio * width), width - 40);
+  const y = Math.min(Math.max(16, height - opts.yRatio * height - size), height - 16);
+  const maxWidth = Math.max(40, width - x - 16);
+  if (opts.withBox) {
+    const boxW = Math.min(maxWidth + 10, font.widthOfTextAtSize(safeText, size) + 12);
+    page.drawRectangle({
+      x: x - 5,
+      y: y - 5,
+      width: boxW,
+      height: size + 10,
+      color: rgb(1, 1, 1),
+      opacity: 0.92,
+      borderColor: rgb(r, g, b),
+      borderWidth: 1,
+    });
+  }
+  page.drawText(safeText, { x, y, size, font, color: rgb(r, g, b), maxWidth, lineHeight: size * 1.35 });
+  return doc.save();
+}
+
+export async function imagesToPdf(
+  images: Array<{ bytes: Uint8Array; mimeType: string }>,
+  pageSize: 'a4' | 'letter' | 'fit' = 'a4',
+  marginPt = 24,
+): Promise<Uint8Array> {
+  if (images.length === 0) throw new Error('Add at least one image.');
+  const doc = await PDFDocument.create();
+  for (const item of images) {
+    const isPng = item.mimeType.toLowerCase().includes('png');
+    const img = isPng ? await doc.embedPng(item.bytes) : await doc.embedJpg(item.bytes);
+    if (pageSize === 'fit') {
+      const page = doc.addPage([img.width + marginPt * 2, img.height + marginPt * 2]);
+      page.drawImage(img, { x: marginPt, y: marginPt, width: img.width, height: img.height });
+    } else {
+      const [pw, ph] = pageSize === 'letter' ? [612, 792] : [595.28, 841.89];
+      const maxW = Math.max(40, pw - marginPt * 2);
+      const maxH = Math.max(40, ph - marginPt * 2);
+      const scale = Math.min(maxW / img.width, maxH / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      const page = doc.addPage([pw, ph]);
+      page.drawImage(img, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
+    }
+  }
+  return doc.save();
+}
+
+export async function markdownToPdf(markdown: string, title = 'Document'): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle(sanitizeForWinAnsi(title));
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const mono = await doc.embedFont(StandardFonts.Courier);
+
+  const pageW = 595.28;
+  const pageH = 841.89;
+  const margin = 48;
+  let page = doc.addPage([pageW, pageH]);
+  let y = pageH - margin;
+  let inCode = false;
+
+  const ensureSpace = (needed: number) => {
+    if (y - needed < margin) {
+      page = doc.addPage([pageW, pageH]);
+      y = pageH - margin;
+    }
+  };
+
+  const lines = sanitizeForWinAnsi(markdown).split(/\r?\n/);
+  for (const raw of lines) {
+    if (raw.trim().startsWith('```')) {
+      inCode = !inCode;
+      y -= 4;
+      continue;
+    }
+    if (inCode) {
+      ensureSpace(14);
+      page.drawRectangle({ x: margin - 4, y: y - 3, width: pageW - margin * 2 + 8, height: 13, color: rgb(0.95, 0.95, 0.96) });
+      page.drawText(raw.slice(0, 95), { x: margin, y, size: 9, font: mono, color: rgb(0.15, 0.18, 0.24) });
+      y -= 13;
+      continue;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      y -= 8;
+      continue;
+    }
+    if (trimmed.startsWith('### ')) {
+      ensureSpace(22);
+      page.drawText(trimmed.slice(4), { x: margin, y, size: 12, font: bold, color: rgb(0.12, 0.14, 0.18) });
+      y -= 18;
+    } else if (trimmed.startsWith('## ')) {
+      ensureSpace(26);
+      page.drawText(trimmed.slice(3), { x: margin, y, size: 15, font: bold, color: rgb(0.12, 0.14, 0.18) });
+      y -= 22;
+    } else if (trimmed.startsWith('# ')) {
+      ensureSpace(34);
+      page.drawText(trimmed.slice(2), { x: margin, y, size: 20, font: bold, color: rgb(0.85, 0.36, 0.22) });
+      y -= 28;
+    } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      ensureSpace(16);
+      page.drawText(`•  ${trimmed.slice(2)}`, {
+        x: margin + 8,
+        y,
+        size: 10.5,
+        font: regular,
+        color: rgb(0.16, 0.18, 0.22),
+        maxWidth: pageW - margin * 2 - 12,
+        lineHeight: 15,
+      });
+      y -= 17;
+    } else {
+      const approxLines = Math.max(1, Math.ceil(trimmed.length / 82));
+      ensureSpace(approxLines * 15);
+      page.drawText(trimmed, {
+        x: margin,
+        y,
+        size: 10.5,
+        font: regular,
+        color: rgb(0.2, 0.22, 0.26),
+        maxWidth: pageW - margin * 2,
+        lineHeight: 15,
+      });
+      y -= approxLines * 15 + 4;
+    }
+  }
+  return doc.save();
+}
+
+/**
+ * Pure LCS line-based diff for comparing extracted PDF page text.
+ */
+export function computeLineDiff(oldText: string, newText: string): {
+  lines: DiffLine[];
+  additions: number;
+  deletions: number;
+} {
+  const a = oldText.split(/\r?\n/).map((s) => s.trimEnd()).filter((s, _i, arr) => !(s === '' && arr.length === 1));
+  const b = newText.split(/\r?\n/).map((s) => s.trimEnd()).filter((s, _i, arr) => !(s === '' && arr.length === 1));
+  const n = a.length;
+  const m = b.length;
+
+  // Bounded LCS table (fallback to simple positional diff for huge pages > 250 lines)
+  if (n * m > 62500) {
+    const lines: DiffLine[] = [];
+    let additions = 0;
+    let deletions = 0;
+    const maxLen = Math.max(n, m);
+    for (let i = 0; i < maxLen; i++) {
+      if (a[i] === b[i]) {
+        if (a[i] !== undefined) lines.push({ type: 'same', text: a[i] });
+      } else {
+        if (a[i] !== undefined) { lines.push({ type: 'del', text: a[i] }); deletions++; }
+        if (b[i] !== undefined) { lines.push({ type: 'add', text: b[i] }); additions++; }
+      }
+    }
+    return { lines, additions, deletions };
+  }
+
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const lines: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  let additions = 0;
+  let deletions = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      lines.push({ type: 'same', text: a[i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      lines.push({ type: 'del', text: a[i] });
+      deletions++;
+      i++;
+    } else {
+      lines.push({ type: 'add', text: b[j] });
+      additions++;
+      j++;
+    }
+  }
+  while (i < n) { lines.push({ type: 'del', text: a[i++] }); deletions++; }
+  while (j < m) { lines.push({ type: 'add', text: b[j++] }); additions++; }
+  return { lines, additions, deletions };
+}
+
 export async function readPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const kw = doc.getKeywords();
@@ -547,7 +891,7 @@ export async function createSamplePdf(): Promise<Uint8Array> {
   doc.setAuthor('PDFCake Contributors');
   doc.setSubject('Sample multi-page document for reading, annotation, and page tools');
   doc.setKeywords(['pdfcake', 'sample', 'desktop', 'offline']);
-  doc.setCreator('PDFCake v0.2.0');
+  doc.setCreator('PDFCake v0.3.0');
   doc.setProducer('pdf-lib (MIT)');
 
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -772,7 +1116,7 @@ export async function createSamplePdf(): Promise<Uint8Array> {
       thickness: 0.75,
       color: line,
     });
-    page.drawText('PDFCake v0.2.0  |  Local-first PDF studio', {
+    page.drawText('PDFCake v0.3.0  |  Local-first PDF studio', {
       x: marginX,
       y: 44,
       size: 9,

@@ -1,5 +1,9 @@
 <script lang="ts">
+  import BatchModal from './lib/components/BatchModal.svelte';
   import CommandPalette, { type CommandId } from './lib/components/CommandPalette.svelte';
+  import CompareModal from './lib/components/CompareModal.svelte';
+  import ConvertModal from './lib/components/ConvertModal.svelte';
+  import EditStudioModal from './lib/components/EditStudioModal.svelte';
   import FormsModal from './lib/components/FormsModal.svelte';
   import MetadataModal from './lib/components/MetadataModal.svelte';
   import PageToolsModal, { type ToolsTab } from './lib/components/PageToolsModal.svelte';
@@ -7,7 +11,9 @@
   import ProtectModal, { type ProtectTab } from './lib/components/ProtectModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import SignatureModal from './lib/components/SignatureModal.svelte';
+  import SignCertModal from './lib/components/SignCertModal.svelte';
   import TopBar from './lib/components/TopBar.svelte';
+  import UpdateModal from './lib/components/UpdateModal.svelte';
   import { t, toggleLanguage } from './lib/i18n';
   import {
     applyAnnotations,
@@ -74,6 +80,13 @@
   let signatureOpen = $state(false);
   let protectOpen = $state(false);
   let protectInitialTab = $state<ProtectTab>('encrypt');
+  let editStudioOpen = $state(false);
+  let compareOpen = $state(false);
+  let batchOpen = $state(false);
+  let convertOpen = $state(false);
+  let certSignOpen = $state(false);
+  let updateOpen = $state(false);
+  let bookView = $state(false);
 
   // Password prompt when opening an encrypted PDF
   let passwordPrompt = $state<{ name: string; bytes: Uint8Array; filePath?: string } | null>(null);
@@ -578,6 +591,27 @@
       case 'compress':
         openTools('compress');
         break;
+      case 'edit-studio':
+        editStudioOpen = true;
+        break;
+      case 'convert':
+        convertOpen = true;
+        break;
+      case 'compare':
+        compareOpen = true;
+        break;
+      case 'batch':
+        batchOpen = true;
+        break;
+      case 'cert-sign':
+        certSignOpen = true;
+        break;
+      case 'book-view':
+        bookView = !bookView;
+        break;
+      case 'check-updates':
+        updateOpen = true;
+        break;
       case 'forms':
         formsOpen = true;
         break;
@@ -688,6 +722,12 @@
       else if (formsOpen) formsOpen = false;
       else if (signatureOpen) signatureOpen = false;
       else if (protectOpen) protectOpen = false;
+      else if (editStudioOpen) editStudioOpen = false;
+      else if (compareOpen) compareOpen = false;
+      else if (batchOpen) batchOpen = false;
+      else if (convertOpen) convertOpen = false;
+      else if (certSignOpen) certSignOpen = false;
+      else if (updateOpen) updateOpen = false;
       else if (passwordPrompt) passwordPrompt = null;
       else if (searchOpen) searchOpen = false;
     }
@@ -710,6 +750,12 @@
     onOpenFiles={handleOpenFiles}
     onOpenSample={handleOpenSample}
     onOpenTools={openTools}
+    onOpenEditStudio={() => (editStudioOpen = true)}
+    onOpenConvert={() => (convertOpen = true)}
+    onOpenCompare={() => (compareOpen = true)}
+    onOpenBatch={() => (batchOpen = true)}
+    onOpenCertSign={() => (certSignOpen = true)}
+    onOpenUpdates={() => (updateOpen = true)}
     onOpenForms={() => (formsOpen = true)}
     onOpenSignature={() => (signatureOpen = true)}
     onOpenProtect={openProtect}
@@ -753,6 +799,8 @@
       {activeTool}
       {activeSignatureUrl}
       {sidebarOpen}
+      {bookView}
+      onToggleBookView={() => (bookView = !bookView)}
       onToolChange={(tool) => (activeTool = tool)}
       onCloseSearch={() => (searchOpen = false)}
       onCurrentPageChange={handleCurrentPageChange}
@@ -854,6 +902,54 @@
     onBytesUpdated={(tabId, nextBytes) =>
       void replaceTabBytes(tabId, nextBytes, { dirty: true })}
     onStatus={showStatus}
+  />
+
+  <EditStudioModal
+    open={editStudioOpen}
+    {activeTab}
+    onClose={() => (editStudioOpen = false)}
+    onBytesUpdated={(tabId, nextBytes) =>
+      void replaceTabBytes(tabId, nextBytes, { dirty: true })}
+    onStatus={showStatus}
+  />
+
+  <CompareModal
+    open={compareOpen}
+    {activeTab}
+    {activeDoc}
+    {tabs}
+    onClose={() => (compareOpen = false)}
+    onStatus={showStatus}
+  />
+
+  <BatchModal
+    open={batchOpen}
+    {tabs}
+    onClose={() => (batchOpen = false)}
+    onStatus={showStatus}
+  />
+
+  <ConvertModal
+    open={convertOpen}
+    {activeTab}
+    {activeDoc}
+    onClose={() => (convertOpen = false)}
+    onOpenCreatedPdf={(name, bytes) => void openTabFromBytes(name, bytes)}
+    onStatus={showStatus}
+  />
+
+  <SignCertModal
+    open={certSignOpen}
+    {activeTab}
+    onClose={() => (certSignOpen = false)}
+    onBytesUpdated={(tabId, nextBytes) =>
+      void replaceTabBytes(tabId, nextBytes, { dirty: false })}
+    onStatus={showStatus}
+  />
+
+  <UpdateModal
+    open={updateOpen}
+    onClose={() => (updateOpen = false)}
   />
 
   {#if passwordPrompt}
