@@ -35,10 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Single-Instance IPC & Reliable Disk Loading (`tauri-plugin-single-instance`, `read_pdf_file`):** Fixed Recent Files, Restore Last Session, and Windows "Open With" so secondary launches open `.pdf` files in a **new tab** inside the existing running window.
-- **Discord Dark Mode & 4 Customizable Color Palettes (`theme.ts`):** Added Discord-inspired dark surfaces (`#323339`, `#36373e`, `#414248`, `#4C4E57`) and 4 selectable palettes (*Crimson Mint* default, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*) in Settings → Customization.
+- **Slate Dark Mode & 4 Customizable Color Palettes (`theme.ts`):** Added Slate Dark surfaces (`#323339`, `#36373e`, `#414248`, `#4C4E57`) and 4 selectable palettes (*Crimson Mint* default, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*) in Settings → Customization.
 - **Wide Split-Sidebar Settings & Copyright:** Rebuilt Settings as a 5-section split modal (*General*, *Customization*, *Language packs*, *Shortcuts*, *Updates & Changelog*) with `© 2026 Cenker Sipahi · PDFCake` footer.
-- **Edge-Style Highlight Popup (3 Labeled Modes) & Freehand Pen Popup:** Color swatches, thickness sliders, and labeled Highlight modes (*Text select* / *Free crop* / *Highlight pen*) plus draggable/movable annotations in cursor mode.
-- **Word-Style Edit Sub-Ribbon & Interactive Watermark:** Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), font size, bold, color picker, quick text/note insertion, and draggable/resizable text or image watermark overlay with Confirm/Cancel.
+- **3-Mode Highlight Popup & Freehand Pen Popup:** Color swatches, thickness sliders, and labeled Highlight modes (*Text select* / *Free crop* / *Highlight pen*) plus draggable/movable annotations in cursor mode.
+- **Edit Sub-Ribbon & Interactive Watermark:** Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), font size, bold, color picker, quick text/note insertion, and draggable/resizable text or image watermark overlay with Confirm/Cancel.
 - **Search Match List, Gapless Mode & Vertical Zoom Slider:** Separated `Ctrl+F` (Find Text with clickable match list + page ring highlight) from `Ctrl+T` (Find Tools), added Gapless (Comic) reading toggle, draggable vertical Zoom slider (`50%–200%` + manual override), and `ArrowLeft`/`ArrowRight` single-page navigation.
 - **Custom NSIS Artwork & SmartScreen Prep:** Wired `src-tauri/nsis/sidebar.bmp` and `header.bmp` in `tauri.conf.json` and added optional Authenticode signing support (`CODESIGN_PFX_BASE64`) in `.github/workflows/release.yml`.
 

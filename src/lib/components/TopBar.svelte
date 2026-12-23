@@ -634,7 +634,7 @@
     </div>
   </div>
 
-  <!-- Word-style Edit Sub-Ribbon -->
+  <!-- Edit Sub-Ribbon -->
   {#if editRibbonOpen}
     <div class="flex h-[38px] items-center gap-2 overflow-x-auto border-t border-line bg-subtle px-3 text-xs">
       <button type="button" disabled={!canUndo} onclick={onUndo} class="inline-flex h-7 items-center gap-1 rounded-[2px] border border-line bg-surface px-2 text-ink hover:bg-canvas disabled:opacity-35" title="Ctrl+Z">

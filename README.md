@@ -53,11 +53,11 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 
 - **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
 - **Native Rust Backend + Clean Web Abstraction:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`) run in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) preserves a clean `pdf-lib` fallback (`webOps.ts`) for in-memory edits and optional future web/PWA publishing.
-- **Discord-Inspired Dark Mode & 4 Color Palettes:** Switch between Light and Dark themes plus four customizable palettes (*Crimson Mint* default, *Nordic Dusk*, *Sky Porcelain*, and *Berry Lavender*) in **Settings → Customization**.
+- **Slate Dark Mode & 4 Color Palettes:** Switch between Light and Dark themes plus four customizable palettes (*Crimson Mint* default, *Nordic Dusk*, *Sky Porcelain*, and *Berry Lavender*) in **Settings → Customization**.
 - **Single-Instance IPC & Window-Wide Drag-and-Drop:** Opening a PDF via Windows **"Open With"** or dropping a `.pdf` anywhere onto the window opens it immediately in a **new tab** inside your existing running instance (`tauri-plugin-single-instance` + native OS `onDragDropEvent`).
 - **Crisp 2× Rendering & Zero-Flicker Scroll Buffer:** Double-buffered offscreen rendering with a minimum `2.0×` supersampling floor (`MAX_VIEWPORT_DPR = 2.5`, `MAX_CANVAS_PIXELS = 16M`), `±1` adjacent page pre-rendering, a `96 MB` LRU canvas cache, and `600ms` off-screen eviction debounce keep pages razor-sharp and flicker-free during rapid scrolling or annotation dragging.
 - **Docked Non-Overlapping Workspace:** Left quick-tools rail and right utility rail sit in docked flex columns that never cover PDF pages, with an always-visible vertical `50%–200%` zoom slider and a **Gapless (Comic)** reading mode toggle.
-- **Word-Style Edit Ribbon & Edge-Style Highlighting:** Includes `Ctrl+Z` / `Ctrl+Y` Undo/Redo, font size/bold/color controls, draggable/resizable text & image watermarks, a 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), and movable annotations in cursor mode.
+- **Edit Sub-Ribbon & 3-Mode Highlighting:** Includes `Ctrl+Z` / `Ctrl+Y` Undo/Redo, font size/bold/color controls, draggable/resizable text & image watermarks, a 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), and movable annotations in cursor mode.
 - **Selectable PDF Text & Wide Split Settings:** Visible pages mount a synchronized PDF.js `TextLayer` for smooth copy/paste. The 5-section **Settings** modal manages *General*, *Customization*, *GitHub Language Packs* (`English` / `Türkçe`), *Shortcuts*, and *Updates & Changelog*.
 - **Open-Source Copyleft (GPLv3):** Licensed under **GNU GPLv3** while keeping all upstream core dependencies permissive (`MIT` / `Apache-2.0` / `ISC`).
 
@@ -101,13 +101,13 @@ PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-pag
 
 ## Desktop Screenshots
 
-| Home Screen (Discord Dark + Crimson Mint) | Crimson Mint (Light) Reader & Zoom Slider |
+| Home Screen (Slate Dark + Crimson Mint) | Crimson Mint (Light) Reader & Zoom Slider |
 | :---: | :---: |
-| ![PDFCake v0.5.2 Home Screen in Discord Dark theme](docs/assets/home-dark.png) | ![PDFCake v0.5.2 Crimson Mint Light reader with vertical zoom slider](docs/assets/light-reader.png) |
+| ![PDFCake v0.5.2 Home Screen in Slate Dark theme](docs/assets/home-dark.png) | ![PDFCake v0.5.2 Crimson Mint Light reader with vertical zoom slider](docs/assets/light-reader.png) |
 | **Edit Sub-Ribbon & 3-Mode Highlight Popup** | **Wide Split Settings & 4 Color Palettes** |
-| ![PDFCake v0.5.2 Word-style Edit ribbon and Highlight popup](docs/assets/edit-highlight.png) | ![PDFCake v0.5.2 Settings Customization with 4 palettes](docs/assets/settings-palettes.png) |
-| **Warm Sepia + Inline Search (`Ctrl+F`) Match List** | **Discord Dark + Soft Invert Filter** |
-| ![PDFCake v0.5.2 Warm Sepia reading filter with clickable search match list](docs/assets/warm-sepia-search.png) | ![PDFCake v0.5.2 Discord Dark theme with Soft Invert filter](docs/assets/dark-soft-invert.png) |
+| ![PDFCake v0.5.2 Edit Sub-Ribbon and Highlight popup](docs/assets/edit-highlight.png) | ![PDFCake v0.5.2 Settings Customization with 4 palettes](docs/assets/settings-palettes.png) |
+| **Warm Sepia + Inline Search (`Ctrl+F`) Match List** | **Slate Dark + Soft Invert Filter** |
+| ![PDFCake v0.5.2 Warm Sepia reading filter with clickable search match list](docs/assets/warm-sepia-search.png) | ![PDFCake v0.5.2 Slate Dark theme with Soft Invert filter](docs/assets/dark-soft-invert.png) |
 | **Two-Page Book Spread** | **Command Palette (`Ctrl+T` / `Ctrl+K`)** |
 | ![PDFCake v0.5.2 Two-page book spread](docs/assets/book-spread.png) | ![PDFCake v0.5.2 Command Palette overlay](docs/assets/command-palette.png) |
 
@@ -118,10 +118,10 @@ PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-pag
 ## Key Features at a Glance
 
 - **Multi-Tab Reader & Home Dashboard:** Launches on a clean Home Screen with first-page thumbnail recent file cards and full paths; open PDFs via file dialogs, Windows **"Open With"** (single-instance new tab), or dragging `.pdf` files anywhere onto the window.
-- **Reading Comfort & 4 Color Palettes:** Light and Discord-inspired Dark themes with four customizable palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*), three non-destructive reading filters (`Original`, `Warm sepia`, `Soft invert`), two-page book spread, and **Gapless (Comic)** mode.
+- **Reading Comfort & 4 Color Palettes:** Light and Slate Dark themes with four customizable palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*), three non-destructive reading filters (`Original`, `Warm sepia`, `Soft invert`), two-page book spread, and **Gapless (Comic)** mode.
 - **Navigation & Clickable Search (`Ctrl+F`):** Collapsible `Preview` & Outline sidebar (`Ctrl+B`), `←` / `→` single-page navigation, always-visible vertical `50%–200%` zoom slider, and inline text search with a clickable match list and page highlight ring.
 - **Command Palette / Find Tools (`Ctrl+T` / `Ctrl+K`):** Filter actions by keyboard or type `:<page>` (for example `:12`) to jump directly to any page.
-- **Rich Annotations & Word-Style Edit Sub-Ribbon:** Edge-style 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), customizable Freehand Pen popup, Sticky Notes, styled Text Boxes, draggable/movable annotations, `Ctrl+Z` / `Ctrl+Y` Undo/Redo, and interactive draggable/resizable text or image **Watermarks**.
+- **Rich Annotations & Edit Sub-Ribbon:** 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), customizable Freehand Pen popup, Sticky Notes, styled Text Boxes, draggable/movable annotations, `Ctrl+Z` / `Ctrl+Y` Undo/Redo, and interactive draggable/resizable text or image **Watermarks**.
 - **Page & Document Studio:** Merge multiple PDFs, split/extract ranges (`1-3, 5, 7-9`), rotate pages in 90° increments, delete pages, reorder pages, and export individual pages as `PNG` or `JPEG` (`1x`, `1.5x`, `2x`, `3x`).
 - **Metadata, Compression, Forms & E-Sign:** Inspect/strip Info & XMP metadata, optimize PDFs (`Web` / `Balanced` / `Print`), fill/flatten AcroForm fields, and stamp reusable Draw/Type/PNG signatures.
 - **Docked Frameless Desktop UI:** Custom 2-row titlebar with integrated PDF tabs, Menu dropdown, custom Minimize/Maximize/Close window controls, docked non-overlapping left & right rails, and smooth **`Ctrl + Mouse Wheel`** zoom.

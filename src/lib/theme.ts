@@ -29,7 +29,7 @@ export const PALETTES: PaletteDef[] = [
       '--color-accent-ink': '255 255 255',
     },
     dark: {
-      // Discord-inspired dark surfaces + Crimson Mint accent
+      // Slate dark surfaces + Crimson Mint accent
       '--color-canvas': '50 51 57',          // #323339
       '--color-surface': '54 55 62',         // #36373e
       '--color-subtle': '65 66 72',          // #414248

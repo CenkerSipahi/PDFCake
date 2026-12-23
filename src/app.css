@@ -18,7 +18,7 @@
 }
 
 .dark {
-  /* Discord-Inspired Dark (#2c2d32, #323339, #36373e, #414248) + Crimson Mint */
+  /* Slate Dark (#2c2d32, #323339, #36373e, #414248) + Crimson Mint */
   --color-canvas: 50 51 57;          /* #323339 */
   --color-surface: 54 55 62;         /* #36373e */
   --color-subtle: 65 66 72;          /* #414248 */

@@ -152,7 +152,7 @@
   let pageInput = $state('1');
   let zoomInput = $state('100');
 
-  // Edge-style Highlight & Freehand Pen tool settings + popup visibility
+  // 3-Mode Highlight & Freehand Pen tool settings + popup visibility
   const HL_COLORS = ['#F5C451', '#6EE7B7', '#7DD3FC', '#F9A8D4', '#FCA5A5'];
   const PEN_COLORS = ['#BA1200', '#1F242D', '#2563EB', '#15803D', '#7C3AED'];
   let hlColor = $state('#F5C451');
@@ -651,7 +651,7 @@
     return { x, y };
   }
 
-  // Edge-style text-selection highlighting when activeTool === 'highlight' && hlMode === 'text'
+  // Text-selection highlighting when activeTool === 'highlight' && hlMode === 'text'
   function handleTextLayerMouseUp(pageNum: number) {
     if (activeTool !== 'highlight' || hlMode !== 'text') return;
     const sel = window.getSelection();
@@ -1286,7 +1286,7 @@
               <Icon size={15} strokeWidth={1.85} />
             </button>
 
-            <!-- Edge-style Highlight Popup (3 labeled modes + colors + thickness) -->
+            <!-- 3-Mode Highlight Popup (3 labeled modes + colors + thickness) -->
             {#if tool.id === 'highlight' && hlPopupOpen}
               <div
                 class="absolute left-10 top-0 z-40 w-56 rounded-[2px] border border-line bg-surface p-3 shadow-popover"
