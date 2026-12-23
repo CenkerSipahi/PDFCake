@@ -1,0 +1,927 @@
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::AppHandle;
+use tauri_plugin_fs::FsExt;
+
+const INHERITABLE_PAGE_KEYS: &[&[u8]] = &[b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageTransform {
+    pub source_page: u32,
+    pub rotation: i32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfOpResult {
+    pub output_path: String,
+    pub page_count: u32,
+    pub bytes_written: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfMetadata {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub creator: Option<String>,
+    pub producer: Option<String>,
+    pub page_count: u32,
+}
+
+fn has_pdf_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.eq_ignore_ascii_case("pdf"))
+        .unwrap_or(false)
+}
+
+fn output_parent(path: &Path) -> &Path {
+    match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    }
+}
+
+fn validate_no_parent_dir(path: &Path, label: &str) -> Result<(), String> {
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(format!("{label} must not contain parent directory traversal ('..')"));
+    }
+    Ok(())
+}
+
+fn validate_input_path(raw: &str) -> Result<PathBuf, String> {
+    if raw.trim().is_empty() {
+        return Err("Input path must not be empty".to_string());
+    }
+    let path = PathBuf::from(raw);
+    validate_no_parent_dir(&path, "Input path")?;
+    if !has_pdf_extension(&path) {
+        return Err(format!("Input path must have a .pdf extension: {raw}"));
+    }
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|_| format!("Input file does not exist: {raw}"))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("Input path must not be a symbolic link: {raw}"));
+    }
+    if !meta.is_file() {
+        return Err(format!("Input path is not a regular file: {raw}"));
+    }
+    Ok(path)
+}
+
+fn validate_output_path(raw: &str) -> Result<PathBuf, String> {
+    if raw.trim().is_empty() {
+        return Err("Output path must not be empty".to_string());
+    }
+    let path = PathBuf::from(raw);
+    validate_no_parent_dir(&path, "Output path")?;
+    if path.file_name().is_none() {
+        return Err(format!("Output path must specify a file name: {raw}"));
+    }
+    if !has_pdf_extension(&path) {
+        return Err(format!("Output path must have a .pdf extension: {raw}"));
+    }
+    let parent = output_parent(&path);
+    if !parent.is_dir() {
+        return Err(format!(
+            "Output parent directory does not exist: '{}'",
+            parent.display()
+        ));
+    }
+    match fs::symlink_metadata(&path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(format!("Output path must not be a symbolic link: {raw}"));
+            }
+            if !meta.is_file() {
+                return Err(format!("Output path is not a regular file: {raw}"));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(format!("Failed to inspect output path '{raw}': {e}"));
+        }
+    }
+    Ok(path)
+}
+
+fn ensure_scope_allowed(app: &AppHandle, path: &Path, label: &str) -> Result<(), String> {
+    if !app.fs_scope().is_allowed(path) {
+        return Err(format!(
+            "{label} is outside the allowed filesystem scope: '{}'",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn load_pdf(path: &Path) -> Result<Document, String> {
+    let doc = Document::load(path)
+        .map_err(|e| format!("Failed to load PDF '{}': {e}", path.display()))?;
+    if !matches!(doc.trailer.get(b"Encrypt"), Ok(Object::Null) | Err(_)) {
+        return Err(format!("Encrypted PDFs are not supported: '{}'", path.display()));
+    }
+    Ok(doc)
+}
+
+fn create_unique_temp_file(parent: &Path, file_name: &str) -> Result<(PathBuf, File), String> {
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+
+    for _ in 0..32 {
+        let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(".{file_name}.pdfcake.{pid}.{nanos}.{seq}.tmp"));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((candidate, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(format!(
+                    "Failed to create temporary file '{}': {e}",
+                    candidate.display()
+                ));
+            }
+        }
+    }
+
+    Err("Failed to allocate a unique temporary PDF file after 32 attempts".to_string())
+}
+
+fn save_atomically(doc: &mut Document, output_path: &Path) -> Result<u64, String> {
+    let parent = output_parent(output_path);
+    let file_name = output_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| format!("Invalid output file name: '{}'", output_path.display()))?;
+    let (tmp_path, mut file) = create_unique_temp_file(parent, file_name)?;
+
+    let write_result = (|| -> Result<(), String> {
+        doc.save_to(&mut file)
+            .map_err(|e| format!("Failed to serialize PDF: {e}"))?;
+        file.flush()
+            .map_err(|e| format!("Failed to flush temporary PDF file: {e}"))?;
+        file.sync_all()
+            .map_err(|e| format!("Failed to sync temporary PDF file: {e}"))?;
+        Ok(())
+    })();
+    drop(file);
+
+    if let Err(err) = write_result {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, output_path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to move output PDF to '{}': {e}", output_path.display()));
+    }
+
+    fs::metadata(output_path)
+        .map(|meta| meta.len())
+        .map_err(|e| format!("Failed to stat output PDF '{}': {e}", output_path.display()))
+}
+
+fn resolve_object<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Object> {
+    let mut current = obj;
+    for _ in 0..8 {
+        match current {
+            Object::Reference(id) => current = doc.get_object(*id).ok()?,
+            other => return Some(other),
+        }
+    }
+    None
+}
+
+fn collect_inherited_attrs(doc: &Document, page_id: ObjectId) -> BTreeMap<Vec<u8>, Object> {
+    let mut inherited = BTreeMap::new();
+    let mut visited = BTreeSet::new();
+    let mut current = Some(page_id);
+
+    while let Some(id) = current {
+        if !visited.insert(id) {
+            break;
+        }
+        let Ok(dict) = doc.get_dictionary(id) else {
+            break;
+        };
+        for key in INHERITABLE_PAGE_KEYS {
+            if !inherited.contains_key(*key) {
+                if let Ok(value) = dict.get(*key) {
+                    inherited.insert((*key).to_vec(), value.clone());
+                }
+            }
+        }
+        current = match dict.get(b"Parent") {
+            Ok(Object::Reference(parent_id)) => Some(*parent_id),
+            _ => None,
+        };
+    }
+
+    inherited
+}
+
+fn apply_inherited_attrs(dict: &mut Dictionary, inherited: &BTreeMap<Vec<u8>, Object>) {
+    for (key, value) in inherited {
+        if dict.get(key).is_err() {
+            dict.set(key.clone(), value.clone());
+        }
+    }
+}
+
+fn resolve_rotation(doc: &Document, dict: &Dictionary) -> i64 {
+    match dict.get(b"Rotate") {
+        Ok(obj) => match resolve_object(doc, obj) {
+            Some(Object::Integer(v)) => *v,
+            Some(Object::Real(v)) => *v as i64,
+            _ => 0,
+        },
+        Err(_) => 0,
+    }
+}
+
+fn decode_pdf_string(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = rest
+            .chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        return String::from_utf8_lossy(rest).into_owned();
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_owned(),
+        Err(_) => bytes.iter().map(|&b| b as char).collect(),
+    }
+}
+
+fn extract_info_string(doc: &Document, info: &Dictionary, key: &[u8]) -> Option<String> {
+    let raw = info.get(key).ok()?;
+    let resolved = resolve_object(doc, raw)?;
+    match resolved {
+        Object::String(bytes, _) => {
+            let text = decode_pdf_string(bytes);
+            if text.is_empty() {
+                None
+            } else {
+                Some(text)
+            }
+        }
+        _ => None,
+    }
+}
+
+fn build_document_from_page_plan(
+    src_doc: Document,
+    page_plan: &[PageTransform],
+) -> Result<Document, String> {
+    if page_plan.is_empty() {
+        return Err("Page plan must contain at least one page".to_string());
+    }
+
+    let page_map = src_doc.get_pages();
+    if page_map.is_empty() {
+        return Err("Source PDF contains no pages".to_string());
+    }
+
+    let mut prepared: Vec<(ObjectId, Dictionary)> = Vec::with_capacity(page_plan.len());
+    for item in page_plan {
+        if item.rotation % 90 != 0 {
+            return Err(format!(
+                "Rotation must be a multiple of 90 degrees, got {}",
+                item.rotation
+            ));
+        }
+        let src_page_id = *page_map.get(&item.source_page).ok_or_else(|| {
+            format!(
+                "Page {} is out of range (document has {} pages)",
+                item.source_page,
+                page_map.len()
+            )
+        })?;
+        let mut page_dict = src_doc
+            .get_dictionary(src_page_id)
+            .map_err(|e| format!("Failed to read page {}: {e}", item.source_page))?
+            .clone();
+        let inherited = collect_inherited_attrs(&src_doc, src_page_id);
+        apply_inherited_attrs(&mut page_dict, &inherited);
+        if item.rotation != 0 {
+            let existing = resolve_rotation(&src_doc, &page_dict);
+            let new_rotation = (existing + i64::from(item.rotation)).rem_euclid(360);
+            if new_rotation == 0 {
+                page_dict.remove(b"Rotate");
+            } else {
+                page_dict.set("Rotate", Object::Integer(new_rotation));
+            }
+        }
+        prepared.push((src_page_id, page_dict));
+    }
+
+    let mut out = Document::with_version("1.5");
+    out.max_id = src_doc.max_id;
+    out.objects = src_doc.objects;
+
+    let pages_id = out.new_object_id();
+    let mut seen = BTreeSet::new();
+    let mut new_page_ids = Vec::with_capacity(prepared.len());
+
+    for (src_page_id, mut page_dict) in prepared {
+        page_dict.set("Parent", Object::Reference(pages_id));
+        let target_id = if seen.insert(src_page_id) {
+            src_page_id
+        } else {
+            out.new_object_id()
+        };
+        out.objects.insert(target_id, Object::Dictionary(page_dict));
+        new_page_ids.push(target_id);
+    }
+
+    let page_count =
+        u32::try_from(new_page_ids.len()).map_err(|_| "Too many pages in output PDF".to_string())?;
+    let kids = new_page_ids.into_iter().map(Object::Reference).collect();
+    out.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => Object::Name(b"Pages".to_vec()),
+            "Kids" => Object::Array(kids),
+            "Count" => Object::Integer(i64::from(page_count)),
+        }),
+    );
+
+    let catalog_id = out.add_object(dictionary! {
+        "Type" => Object::Name(b"Catalog".to_vec()),
+        "Pages" => Object::Reference(pages_id),
+    });
+    out.trailer.set("Root", Object::Reference(catalog_id));
+
+    out.prune_objects();
+    out.renumber_objects();
+    out.compress();
+
+    Ok(out)
+}
+
+fn merge_pdfs_core(
+    validated_inputs: &[PathBuf],
+    out_path: &Path,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    if validated_inputs.is_empty() {
+        return Err("At least one input PDF is required".to_string());
+    }
+
+    let mut merged = Document::with_version("1.5");
+    let mut next_id: u32 = 1;
+    let mut all_page_ids: Vec<ObjectId> = Vec::new();
+
+    for path in validated_inputs {
+        let mut doc = load_pdf(path)?;
+        if doc.get_pages().is_empty() {
+            return Err(format!("Input PDF contains no pages: '{}'", path.display()));
+        }
+
+        doc.renumber_objects_with(next_id);
+        next_id = next_id
+            .max(doc.max_id)
+            .checked_add(1)
+            .ok_or_else(|| "PDF object ID space exhausted".to_string())?;
+
+        let pages = doc.get_pages();
+        let inherited_per_page: Vec<(ObjectId, BTreeMap<Vec<u8>, Object>)> = pages
+            .into_values()
+            .map(|page_id| (page_id, collect_inherited_attrs(&doc, page_id)))
+            .collect();
+
+        for (page_id, inherited) in inherited_per_page {
+            if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
+                apply_inherited_attrs(page_dict, &inherited);
+            }
+            all_page_ids.push(page_id);
+        }
+
+        merged.objects.extend(doc.objects);
+    }
+
+    let page_count =
+        u32::try_from(all_page_ids.len()).map_err(|_| "Too many pages in merged PDF".to_string())?;
+    merged.max_id = next_id.saturating_sub(1);
+    let pages_id = merged.new_object_id();
+
+    for &page_id in &all_page_ids {
+        if let Ok(Object::Dictionary(page_dict)) = merged.get_object_mut(page_id) {
+            page_dict.set("Parent", Object::Reference(pages_id));
+        }
+    }
+
+    let kids = all_page_ids.into_iter().map(Object::Reference).collect();
+    merged.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => Object::Name(b"Pages".to_vec()),
+            "Kids" => Object::Array(kids),
+            "Count" => Object::Integer(i64::from(page_count)),
+        }),
+    );
+
+    let catalog_id = merged.add_object(dictionary! {
+        "Type" => Object::Name(b"Catalog".to_vec()),
+        "Pages" => Object::Reference(pages_id),
+    });
+    merged.trailer.set("Root", Object::Reference(catalog_id));
+
+    merged.prune_objects();
+    merged.renumber_objects();
+    merged.compress();
+
+    let bytes_written = save_atomically(&mut merged, out_path)?;
+    Ok(PdfOpResult {
+        output_path,
+        page_count,
+        bytes_written,
+    })
+}
+
+fn transform_pages_core(
+    in_path: &Path,
+    page_plan: &[PageTransform],
+    out_path: &Path,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    let src_doc = load_pdf(in_path)?;
+    let mut out_doc = build_document_from_page_plan(src_doc, page_plan)?;
+    let page_count =
+        u32::try_from(out_doc.get_pages().len()).map_err(|_| "Too many pages in output PDF".to_string())?;
+    let bytes_written = save_atomically(&mut out_doc, out_path)?;
+
+    Ok(PdfOpResult {
+        output_path,
+        page_count,
+        bytes_written,
+    })
+}
+
+fn split_pdf_core(
+    in_path: &Path,
+    pages: Vec<u32>,
+    out_path: &Path,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    if pages.is_empty() {
+        return Err("At least one page number is required".to_string());
+    }
+    let page_plan: Vec<PageTransform> = pages
+        .into_iter()
+        .map(|source_page| PageTransform {
+            source_page,
+            rotation: 0,
+        })
+        .collect();
+    transform_pages_core(in_path, &page_plan, out_path, output_path)
+}
+
+fn get_metadata_core(in_path: &Path) -> Result<PdfMetadata, String> {
+    let doc = load_pdf(in_path)?;
+    let page_count =
+        u32::try_from(doc.get_pages().len()).map_err(|_| "Too many pages in PDF".to_string())?;
+
+    let info_dict = match doc.trailer.get(b"Info") {
+        Ok(obj) => match resolve_object(&doc, obj) {
+            Some(Object::Dictionary(dict)) => Some(dict),
+            _ => None,
+        },
+        Err(_) => None,
+    };
+
+    let (title, author, subject, keywords, creator, producer) = match info_dict {
+        Some(info) => (
+            extract_info_string(&doc, info, b"Title"),
+            extract_info_string(&doc, info, b"Author"),
+            extract_info_string(&doc, info, b"Subject"),
+            extract_info_string(&doc, info, b"Keywords"),
+            extract_info_string(&doc, info, b"Creator"),
+            extract_info_string(&doc, info, b"Producer"),
+        ),
+        None => (None, None, None, None, None, None),
+    };
+
+    Ok(PdfMetadata {
+        title,
+        author,
+        subject,
+        keywords,
+        creator,
+        producer,
+        page_count,
+    })
+}
+
+fn strip_metadata_core(
+    in_path: &Path,
+    out_path: &Path,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    let mut doc = load_pdf(in_path)?;
+
+    let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    doc.trailer.remove(b"Info");
+
+    if let Ok(Object::Reference(catalog_id)) = doc.trailer.get(b"Root") {
+        let catalog_id = *catalog_id;
+        if let Ok(Object::Dictionary(catalog)) = doc.get_object_mut(catalog_id) {
+            catalog.remove(b"Metadata");
+        }
+    }
+
+    for page_id in page_ids {
+        if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
+            page_dict.remove(b"Metadata");
+        }
+    }
+
+    doc.prune_objects();
+    doc.renumber_objects();
+    doc.compress();
+
+    let page_count =
+        u32::try_from(doc.get_pages().len()).map_err(|_| "Too many pages in output PDF".to_string())?;
+    let bytes_written = save_atomically(&mut doc, out_path)?;
+
+    Ok(PdfOpResult {
+        output_path,
+        page_count,
+        bytes_written,
+    })
+}
+
+#[tauri::command]
+pub fn merge_pdfs(
+    app: AppHandle,
+    input_paths: Vec<String>,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    if input_paths.is_empty() {
+        return Err("At least one input PDF is required".to_string());
+    }
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+
+    let mut validated_inputs = Vec::with_capacity(input_paths.len());
+    for raw in &input_paths {
+        let path = validate_input_path(raw)?;
+        ensure_scope_allowed(&app, &path, "Input path")?;
+        validated_inputs.push(path);
+    }
+
+    merge_pdfs_core(&validated_inputs, &out_path, output_path)
+}
+
+#[tauri::command]
+pub fn split_pdf(
+    app: AppHandle,
+    input_path: String,
+    pages: Vec<u32>,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+
+    split_pdf_core(&in_path, pages, &out_path, output_path)
+}
+
+#[tauri::command]
+pub fn transform_pages(
+    app: AppHandle,
+    input_path: String,
+    page_plan: Vec<PageTransform>,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+
+    transform_pages_core(&in_path, &page_plan, &out_path, output_path)
+}
+
+#[tauri::command]
+pub fn get_metadata(app: AppHandle, input_path: String) -> Result<PdfMetadata, String> {
+    let in_path = validate_input_path(&input_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+
+    get_metadata_core(&in_path)
+}
+
+#[tauri::command]
+pub fn strip_metadata(
+    app: AppHandle,
+    input_path: String,
+    output_path: String,
+) -> Result<PdfOpResult, String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+
+    strip_metadata_core(&in_path, &out_path, output_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::{Stream, StringFormat};
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("pdfcake_test_{name}_{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).expect("failed to create temp test dir");
+            Self(dir)
+        }
+
+        fn path(&self, file_name: &str) -> String {
+            self.0.join(file_name).to_string_lossy().into_owned()
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn write_synthetic_pdf(path: &str, page_count: u32, with_metadata: bool) {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => Object::Name(b"Font".to_vec()),
+            "Subtype" => Object::Name(b"Type1".to_vec()),
+            "BaseFont" => Object::Name(b"Helvetica".to_vec()),
+        });
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! {
+                "F1" => Object::Reference(font_id),
+            },
+        });
+
+        let mut kids = Vec::with_capacity(page_count as usize);
+        for index in 1..=page_count {
+            let content = format!("BT /F1 12 Tf 72 720 Td (Page {index}) Tj ET");
+            let content_id = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+            let page_id = doc.add_object(dictionary! {
+                "Type" => Object::Name(b"Page".to_vec()),
+                "Parent" => Object::Reference(pages_id),
+                "MediaBox" => Object::Array(vec![
+                    Object::Integer(0),
+                    Object::Integer(0),
+                    Object::Integer(612),
+                    Object::Integer(792),
+                ]),
+                "Resources" => Object::Reference(resources_id),
+                "Contents" => Object::Reference(content_id),
+            });
+            kids.push(Object::Reference(page_id));
+        }
+
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => Object::Name(b"Pages".to_vec()),
+                "Kids" => Object::Array(kids),
+                "Count" => Object::Integer(i64::from(page_count)),
+            }),
+        );
+
+        let mut catalog = dictionary! {
+            "Type" => Object::Name(b"Catalog".to_vec()),
+            "Pages" => Object::Reference(pages_id),
+        };
+
+        if with_metadata {
+            let xmp = b"<?xpacket begin=''?><x:xmpmeta></x:xmpmeta><?xpacket end='w'?>".to_vec();
+            let xmp_id = doc.add_object(Stream::new(
+                dictionary! {
+                    "Type" => Object::Name(b"Metadata".to_vec()),
+                    "Subtype" => Object::Name(b"XML".to_vec()),
+                },
+                xmp,
+            ));
+            catalog.set("Metadata", Object::Reference(xmp_id));
+
+            let info_id = doc.add_object(dictionary! {
+                "Title" => Object::String(b"PDFCake Spec".to_vec(), StringFormat::Literal),
+                "Author" => Object::String(b"Cenker".to_vec(), StringFormat::Literal),
+                "Subject" => Object::String(b"Testing".to_vec(), StringFormat::Literal),
+                "Keywords" => Object::String(b"pdf, rust, tauri".to_vec(), StringFormat::Literal),
+                "Creator" => Object::String(b"PDFCake Test".to_vec(), StringFormat::Literal),
+                "Producer" => Object::String(b"lopdf".to_vec(), StringFormat::Literal),
+            });
+            doc.trailer.set("Info", Object::Reference(info_id));
+        }
+
+        let catalog_id = doc.add_object(catalog);
+        doc.trailer.set("Root", Object::Reference(catalog_id));
+        doc.save(path).expect("failed to write synthetic PDF");
+    }
+
+    fn page_rotation(doc: &Document, page_number: u32) -> i64 {
+        let pages = doc.get_pages();
+        let page_id = *pages.get(&page_number).expect("page not found");
+        let dict = doc.get_dictionary(page_id).expect("page dict missing");
+        resolve_rotation(doc, dict)
+    }
+
+    fn page_text_marker(doc: &Document, page_number: u32) -> String {
+        let pages = doc.get_pages();
+        let page_id = *pages.get(&page_number).expect("page not found");
+        let content_bytes = doc.get_page_content(page_id).expect("content missing");
+        String::from_utf8_lossy(&content_bytes).into_owned()
+    }
+
+    #[test]
+    fn merges_multiple_pdfs() {
+        let dir = TestDir::new("merge");
+        let a = dir.path("a.pdf");
+        let b = dir.path("b.pdf");
+        let out = dir.path("merged.pdf");
+
+        write_synthetic_pdf(&a, 2, false);
+        write_synthetic_pdf(&b, 3, false);
+
+        let inputs = vec![
+            validate_input_path(&a).expect("valid a"),
+            validate_input_path(&b).expect("valid b"),
+        ];
+        let out_path = validate_output_path(&out).expect("valid out");
+
+        let result = merge_pdfs_core(&inputs, &out_path, out.clone()).expect("merge failed");
+        assert_eq!(result.page_count, 5);
+        assert!(result.bytes_written > 0);
+
+        let merged = Document::load(&out).expect("failed to reload merged PDF");
+        assert_eq!(merged.get_pages().len(), 5);
+    }
+
+    #[test]
+    fn splits_selected_pages() {
+        let dir = TestDir::new("split");
+        let src = dir.path("src.pdf");
+        let out = dir.path("split.pdf");
+
+        write_synthetic_pdf(&src, 4, false);
+
+        let in_path = validate_input_path(&src).expect("valid src");
+        let out_path = validate_output_path(&out).expect("valid out");
+        let result = split_pdf_core(&in_path, vec![2, 4], &out_path, out.clone()).expect("split failed");
+        assert_eq!(result.page_count, 2);
+
+        let split = Document::load(&out).expect("failed to reload split PDF");
+        assert_eq!(split.get_pages().len(), 2);
+        assert!(page_text_marker(&split, 1).contains("Page 2"));
+        assert!(page_text_marker(&split, 2).contains("Page 4"));
+    }
+
+    #[test]
+    fn transforms_pages_reorder_rotate_delete() {
+        let dir = TestDir::new("transform");
+        let src = dir.path("src.pdf");
+        let out = dir.path("transformed.pdf");
+
+        write_synthetic_pdf(&src, 3, false);
+
+        let plan = vec![
+            PageTransform {
+                source_page: 3,
+                rotation: 90,
+            },
+            PageTransform {
+                source_page: 1,
+                rotation: 0,
+            },
+        ];
+
+        let in_path = validate_input_path(&src).expect("valid src");
+        let out_path = validate_output_path(&out).expect("valid out");
+        let result = transform_pages_core(&in_path, &plan, &out_path, out.clone()).expect("transform failed");
+        assert_eq!(result.page_count, 2);
+
+        let transformed = Document::load(&out).expect("failed to reload transformed PDF");
+        assert_eq!(transformed.get_pages().len(), 2);
+        assert!(page_text_marker(&transformed, 1).contains("Page 3"));
+        assert_eq!(page_rotation(&transformed, 1), 90);
+        assert!(page_text_marker(&transformed, 2).contains("Page 1"));
+        assert_eq!(page_rotation(&transformed, 2), 0);
+    }
+
+    #[test]
+    fn reads_and_strips_metadata() {
+        let dir = TestDir::new("metadata");
+        let src = dir.path("meta.pdf");
+        let out = dir.path("stripped.pdf");
+
+        write_synthetic_pdf(&src, 2, true);
+
+        let in_path = validate_input_path(&src).expect("valid src");
+        let out_path = validate_output_path(&out).expect("valid out");
+
+        let meta = get_metadata_core(&in_path).expect("get_metadata failed");
+        assert_eq!(meta.title.as_deref(), Some("PDFCake Spec"));
+        assert_eq!(meta.author.as_deref(), Some("Cenker"));
+        assert_eq!(meta.subject.as_deref(), Some("Testing"));
+        assert_eq!(meta.keywords.as_deref(), Some("pdf, rust, tauri"));
+        assert_eq!(meta.creator.as_deref(), Some("PDFCake Test"));
+        assert_eq!(meta.producer.as_deref(), Some("lopdf"));
+        assert_eq!(meta.page_count, 2);
+
+        let strip_result = strip_metadata_core(&in_path, &out_path, out.clone()).expect("strip_metadata failed");
+        assert_eq!(strip_result.page_count, 2);
+
+        let stripped_meta = get_metadata_core(&out_path).expect("get_metadata after strip failed");
+        assert_eq!(stripped_meta.title, None);
+        assert_eq!(stripped_meta.author, None);
+        assert_eq!(stripped_meta.subject, None);
+        assert_eq!(stripped_meta.keywords, None);
+        assert_eq!(stripped_meta.creator, None);
+        assert_eq!(stripped_meta.producer, None);
+        assert_eq!(stripped_meta.page_count, 2);
+
+        let stripped_doc = Document::load(&out).expect("failed to reload stripped PDF");
+        assert!(stripped_doc.trailer.get(b"Info").is_err());
+        let catalog_id = stripped_doc
+            .trailer
+            .get(b"Root")
+            .and_then(Object::as_reference)
+            .expect("missing catalog");
+        let catalog = stripped_doc
+            .get_dictionary(catalog_id)
+            .expect("missing catalog dict");
+        assert!(catalog.get(b"Metadata").is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_paths_and_rotations() {
+        let dir = TestDir::new("validation");
+        let src = dir.path("src.pdf");
+        let non_pdf = dir.path("notes.txt");
+        write_synthetic_pdf(&src, 1, false);
+        fs::write(&non_pdf, b"plain text").expect("failed to create non-pdf file");
+
+        assert!(validate_output_path("notes.txt").is_err());
+        assert!(validate_output_path("../escape.pdf").is_err());
+        assert!(validate_output_path(&dir.path("missing_dir/out.pdf")).is_err());
+        assert!(validate_input_path("../escape.pdf").is_err());
+        assert!(validate_input_path("").is_err());
+        assert!(validate_input_path(&non_pdf).is_err());
+
+        let in_path = validate_input_path(&src).expect("valid src");
+        let bad_out = dir.path("bad.pdf");
+        let bad_out_path = validate_output_path(&bad_out).expect("valid bad_out");
+        let err = transform_pages_core(
+            &in_path,
+            &[PageTransform {
+                source_page: 1,
+                rotation: 45,
+            }],
+            &bad_out_path,
+            bad_out,
+        );
+        assert!(err.is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_paths() {
+        let dir = TestDir::new("symlink");
+        let real_pdf = dir.path("real.pdf");
+        let link_in = dir.path("link_in.pdf");
+        let link_out = dir.path("link_out.pdf");
+
+        write_synthetic_pdf(&real_pdf, 1, false);
+        std::os::unix::fs::symlink(&real_pdf, &link_in).expect("failed to create input symlink");
+        std::os::unix::fs::symlink(&real_pdf, &link_out).expect("failed to create output symlink");
+
+        assert!(validate_input_path(&link_in).is_err());
+        assert!(validate_output_path(&link_out).is_err());
+    }
+}

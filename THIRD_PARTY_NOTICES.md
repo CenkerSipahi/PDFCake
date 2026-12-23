@@ -1,0 +1,43 @@
+# Third-Party Notices
+
+**PDFCake** (`v0.1.0`) is licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
+
+PDFCake is built exclusively on permissive open-source dependencies (**MIT**, **Apache-2.0**, and **ISC**).  
+**Core Dependency License Policy:** PDFCake contains **zero AGPL or GPL core dependencies**.
+
+---
+
+## Core Runtime & Application Dependencies
+
+| Component | Package / Crate | Version Spec | License | Role in PDFCake |
+| :--- | :--- | :--- | :--- | :--- |
+| **Tauri v2** | `tauri`, `tauri-build`, `tauri-plugin-dialog`, `tauri-plugin-fs`, `@tauri-apps/api`, `@tauri-apps/cli`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs` | `2` / `^2.1.x` / `^2.0.x` | **MIT OR Apache-2.0** | Native desktop window, IPC bridge, file dialogs, and filesystem access |
+| **Svelte 5** | `svelte` | `^5.2.0` | **MIT** | Reactive desktop & web UI framework |
+| **PDF.js** | `pdfjs-dist` | `^4.8.69` | **Apache-2.0** | PDF page rasterization, text extraction/search, and outline parsing |
+| **pdf-lib** | `pdf-lib` | `^1.17.1` | **MIT** | Annotation embedding, sample PDF generation, and client-side/web fallback PDF operations |
+| **lopdf** | `lopdf` | `0.42` | **MIT** | Native Rust PDF parsing, merging, splitting, transformation, and metadata stripping |
+| **lucide-svelte** | `lucide-svelte` | `^0.460.0` | **ISC** | UI iconography |
+| **Tailwind CSS** | `tailwindcss` | `^3.4.15` | **MIT** | Design token styling and responsive layout utilities |
+
+---
+
+## Supporting Serialization & Build Tooling
+
+| Component | Package / Crate | Version Spec | License | Role in PDFCake |
+| :--- | :--- | :--- | :--- | :--- |
+| **Serde / Serde JSON** | `serde`, `serde_json` | `1` | **MIT OR Apache-2.0** | Rust ↔ Tauri IPC JSON serialization |
+| **Vite** | `vite` | `^6.0.0` | **MIT** | Frontend bundler and dev server |
+| **TypeScript** | `typescript` | `^5.6.3` | **Apache-2.0** | Static type checking |
+| **Vitest** | `vitest` | `^2.1.5` | **MIT** | Unit and pipeline test runner |
+| **svelte-check** | `svelte-check` | `^4.0.6` | **MIT** | Svelte template and TypeScript diagnostics |
+| **PostCSS / Autoprefixer** | `postcss`, `autoprefixer` | `^8.4.49` / `^10.4.20` | **MIT** | CSS build pipeline |
+| **jsdom** | `jsdom` | `^25.0.1` | **MIT** | DOM test environment for Vitest |
+| **@sveltejs/vite-plugin-svelte** | `@sveltejs/vite-plugin-svelte` | `^5.0.0` | **MIT** | Svelte 5 Vite integration |
+
+---
+
+## License Summary
+
+- **Apache-2.0** components (`pdfjs-dist`, `typescript`, dual-licensed Tauri/Serde crates): Users and redistributors must retain the Apache-2.0 copyright and license notices where applicable.
+- **MIT / ISC** components (`svelte`, `pdf-lib`, `lopdf`, `tailwindcss`, `lucide-svelte`, etc.): Permissive licenses requiring preservation of copyright and permission notices.
+- Transitive crates resolved by Cargo and transitive packages resolved by npm remain subject to their respective upstream permissive licenses; inspect `package-lock.json` or `cargo metadata` for full transitive dependency trees.

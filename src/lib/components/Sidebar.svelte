@@ -1,0 +1,308 @@
+<script lang="ts">
+  import { BookOpen, FileText, RotateCw, Scissors, Trash2 } from 'lucide-svelte';
+  import { t } from '../i18n';
+  import { ByteBudgetLruCache, releaseCanvasMemory } from '../pdf/lruCache';
+  import { renderPageToCanvas, type LoadedPdfDocument } from '../pdf/viewerEngine';
+  import type { OutlineItem } from '../types';
+
+  interface Props {
+    open: boolean;
+    pdfDoc: LoadedPdfDocument | null;
+    docKey: string;
+    pageCount: number;
+    currentPage: number;
+    outline: OutlineItem[];
+    rotationByPage: Record<number, number>;
+    onJumpPage: (page: number) => void;
+    onRotatePage: (page: number) => void;
+    onDeletePage: (page: number) => void;
+    onExtractPage: (page: number) => void;
+    onReorderPages: (fromPage: number, toPage: number) => void;
+  }
+
+  let {
+    open,
+    pdfDoc,
+    docKey,
+    pageCount,
+    currentPage,
+    outline,
+    rotationByPage,
+    onJumpPage,
+    onRotatePage,
+    onDeletePage,
+    onExtractPage,
+    onReorderPages,
+  }: Props = $props();
+
+  let activePane = $state<'thumbnails' | 'outline'>('thumbnails');
+  let dragFromPage = $state<number | null>(null);
+  let dragOverPage = $state<number | null>(null);
+  let scrollEl = $state<HTMLDivElement | null>(null);
+
+  // Strict 16 MB LRU budget for sidebar thumbnail canvases
+  const THUMB_BUDGET_BYTES = 16 * 1024 * 1024;
+  const thumbCache = new ByteBudgetLruCache<HTMLCanvasElement>(
+    THUMB_BUDGET_BYTES,
+    (_key, canvas) => {
+      releaseCanvasMemory(canvas);
+    },
+  );
+
+  const pages = $derived(Array.from({ length: pageCount }, (_, i) => i + 1));
+
+  // Clear cache when switching documents
+  $effect(() => {
+    void docKey;
+    return () => {
+      thumbCache.clear();
+    };
+  });
+
+  function thumbnailObserverAction(node: HTMLCanvasElement, pageNum: number) {
+    let cancelled = false;
+    let activeDoc = pdfDoc;
+    let activeRotation = rotationByPage[pageNum] ?? 0;
+
+    async function paint() {
+      if (!activeDoc || cancelled) return;
+      const cacheKey = `${docKey}:thumb:${pageNum}:${activeRotation}`;
+      if (thumbCache.has(cacheKey) && node.width > 0) {
+        thumbCache.get(cacheKey);
+        return;
+      }
+      try {
+        const result = await renderPageToCanvas(activeDoc, pageNum, node, 0.24, activeRotation);
+        if (!cancelled) {
+          thumbCache.set(cacheKey, node, result.byteEstimate);
+        }
+      } catch {
+        // Ignore cancelled renders on rapid page churn
+      }
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            void paint();
+          }
+        }
+      },
+      {
+        root: scrollEl,
+        rootMargin: '200px 0px',
+      },
+    );
+    observer.observe(node);
+
+    return {
+      update(nextPageNum: number) {
+        const nextRotation = rotationByPage[nextPageNum] ?? 0;
+        if (nextPageNum !== pageNum || nextRotation !== activeRotation || activeDoc !== pdfDoc) {
+          pageNum = nextPageNum;
+          activeRotation = nextRotation;
+          activeDoc = pdfDoc;
+          void paint();
+        }
+      },
+      destroy() {
+        cancelled = true;
+        observer.disconnect();
+      },
+    };
+  }
+
+  function handleDragStart(pageNum: number, event: DragEvent) {
+    dragFromPage = pageNum;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(pageNum));
+    }
+  }
+
+  function handleDragOver(pageNum: number, event: DragEvent) {
+    if (dragFromPage === null || dragFromPage === pageNum) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    dragOverPage = pageNum;
+  }
+
+  function handleDrop(targetPage: number, event: DragEvent) {
+    event.preventDefault();
+    const from = dragFromPage;
+    dragFromPage = null;
+    dragOverPage = null;
+    if (from !== null && from !== targetPage) {
+      onReorderPages(from, targetPage);
+    }
+  }
+
+  function handleDragEnd() {
+    dragFromPage = null;
+    dragOverPage = null;
+  }
+
+  function flattenOutline(
+    items: OutlineItem[],
+    depth = 0,
+  ): Array<{ item: OutlineItem; depth: number }> {
+    const out: Array<{ item: OutlineItem; depth: number }> = [];
+    for (const item of items) {
+      out.push({ item, depth });
+      if (item.items.length > 0) {
+        out.push(...flattenOutline(item.items, depth + 1));
+      }
+    }
+    return out;
+  }
+
+  const flatOutline = $derived(flattenOutline(outline));
+</script>
+
+{#if open}
+  <aside
+    class="flex h-full w-[240px] shrink-0 flex-col border-r border-line bg-surface select-none"
+    aria-label="Document navigation"
+  >
+    <!-- Panel tabs -->
+    <div class="flex h-9 shrink-0 items-center border-b border-line px-1.5">
+      <button
+        type="button"
+        onclick={() => (activePane = 'thumbnails')}
+        class="flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors"
+        class:bg-subtle={activePane === 'thumbnails'}
+        class:text-ink={activePane === 'thumbnails'}
+        class:text-ink-muted={activePane !== 'thumbnails'}
+      >
+        <FileText size={13} strokeWidth={1.75} />
+        {$t.thumbnails}
+      </button>
+      <button
+        type="button"
+        onclick={() => (activePane = 'outline')}
+        class="flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors"
+        class:bg-subtle={activePane === 'outline'}
+        class:text-ink={activePane === 'outline'}
+        class:text-ink-muted={activePane !== 'outline'}
+      >
+        <BookOpen size={13} strokeWidth={1.75} />
+        {$t.outline}
+      </button>
+    </div>
+
+    <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto p-3">
+      {#if !pdfDoc}
+        <p class="py-8 text-center text-xs text-ink-muted">
+          {$t.dropHere}
+        </p>
+      {:else if activePane === 'thumbnails'}
+        <p class="mb-2.5 text-[11px] leading-snug text-ink-muted">
+          {$t.reorderHint}
+        </p>
+        <div class="flex flex-col gap-3">
+          {#each pages as pageNum (pageNum)}
+            {@const isCurrent = pageNum === currentPage}
+            {@const isDragOver = dragOverPage === pageNum}
+            <div
+              role="listitem"
+              draggable="true"
+              ondragstart={(e) => handleDragStart(pageNum, e)}
+              ondragover={(e) => handleDragOver(pageNum, e)}
+              ondrop={(e) => handleDrop(pageNum, e)}
+              ondragend={handleDragEnd}
+              class="group relative flex flex-col items-center rounded-md border p-2 transition-colors"
+              class:border-accent={isCurrent || isDragOver}
+              class:bg-accent-soft={isDragOver}
+              class:border-line={!isCurrent && !isDragOver}
+              class:bg-canvas={isCurrent && !isDragOver}
+              class:hover:border-ink-muted={!isCurrent && !isDragOver}
+            >
+              <button
+                type="button"
+                onclick={() => onJumpPage(pageNum)}
+                class="flex w-full justify-center overflow-hidden rounded bg-white shadow-sm focus:outline-none"
+                aria-label={`${$t.pageLabel} ${pageNum}`}
+                aria-current={isCurrent ? 'page' : undefined}
+              >
+                <canvas
+                  use:thumbnailObserverAction={pageNum}
+                  class="block max-h-[190px] w-auto max-w-full bg-white"
+                ></canvas>
+              </button>
+
+              <!-- Quick action bar on hover -->
+              <div
+                class="mt-1.5 flex w-full items-center justify-between gap-1 text-[11px]"
+              >
+                <span
+                  class="tabular-nums font-medium"
+                  class:text-accent={isCurrent}
+                  class:text-ink-muted={!isCurrent}
+                >
+                  {pageNum}
+                </span>
+
+                <div
+                  class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                >
+                  <button
+                    type="button"
+                    onclick={() => onRotatePage(pageNum)}
+                    class="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink"
+                    title={$t.rotatePage}
+                    aria-label={`${$t.rotatePage} (${$t.pageLabel} ${pageNum})`}
+                  >
+                    <RotateCw size={12} strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => onExtractPage(pageNum)}
+                    class="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink"
+                    title={$t.extractPage}
+                    aria-label={`${$t.extractPage} (${$t.pageLabel} ${pageNum})`}
+                  >
+                    <Scissors size={12} strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => onDeletePage(pageNum)}
+                    disabled={pageCount <= 1}
+                    class="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-accent disabled:opacity-30"
+                    title={$t.deletePage}
+                    aria-label={`${$t.deletePage} (${$t.pageLabel} ${pageNum})`}
+                  >
+                    <Trash2 size={12} strokeWidth={1.75} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else if flatOutline.length === 0}
+        <p class="py-8 text-center text-xs leading-relaxed text-ink-muted">
+          {$t.noOutline}
+        </p>
+      {:else}
+        <nav aria-label={$t.outline} class="flex flex-col gap-0.5">
+          {#each flatOutline as entry}
+            <button
+              type="button"
+              disabled={entry.item.page === null}
+              onclick={() => entry.item.page !== null && onJumpPage(entry.item.page)}
+              class="flex w-full items-center justify-between gap-2 rounded-md py-1.5 pr-2 text-left text-xs text-ink transition-colors hover:bg-subtle disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent"
+              style={`padding-left: ${8 + Math.min(entry.depth, 4) * 12}px`}
+            >
+              <span class="truncate">{entry.item.title}</span>
+              {#if entry.item.page !== null}
+                <span class="tabular-nums shrink-0 text-[11px] text-ink-muted">
+                  {entry.item.page}
+                </span>
+              {/if}
+            </button>
+          {/each}
+        </nav>
+      {/if}
+    </div>
+  </aside>
+{/if}

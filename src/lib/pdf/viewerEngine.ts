@@ -1,0 +1,229 @@
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type { OutlineItem, SearchMatch } from '../types';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+export type LoadedPdfDocument = PDFDocumentProxy;
+
+/**
+ * Loads a PDF document from raw bytes. Passes a cloned Uint8Array so pdf.js worker
+ * transfers never detach the caller's original byte buffer.
+ */
+export async function loadPdfDocument(bytes: Uint8Array): Promise<LoadedPdfDocument> {
+  const loadingTask = pdfjsLib.getDocument({
+    data: bytes.slice(),
+    useSystemFonts: true,
+    isEvalSupported: false,
+  });
+  return loadingTask.promise;
+}
+
+export interface RenderedPageResult {
+  width: number;
+  height: number;
+  byteEstimate: number;
+}
+
+export async function renderPageToCanvas(
+  doc: LoadedPdfDocument,
+  pageNum: number,
+  canvas: HTMLCanvasElement,
+  scale: number,
+  extraRotation = 0,
+  onTask?: (task: RenderTask) => void,
+): Promise<RenderedPageResult> {
+  const page = await doc.getPage(pageNum);
+  const deviceRatio = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const baseRotation = (page.rotate + extraRotation) % 360;
+  const cssViewport = page.getViewport({ scale, rotation: baseRotation });
+  const renderViewport = page.getViewport({ scale: scale * deviceRatio, rotation: baseRotation });
+
+  canvas.width = Math.max(1, Math.floor(renderViewport.width));
+  canvas.height = Math.max(1, Math.floor(renderViewport.height));
+  canvas.style.width = `${Math.floor(cssViewport.width)}px`;
+  canvas.style.height = `${Math.floor(cssViewport.height)}px`;
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) {
+    throw new Error('Could not acquire 2D canvas context.');
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const task = page.render({
+    canvasContext: ctx,
+    viewport: renderViewport,
+  });
+  if (onTask) onTask(task);
+  await task.promise;
+
+  return {
+    width: Math.floor(cssViewport.width),
+    height: Math.floor(cssViewport.height),
+    byteEstimate: canvas.width * canvas.height * 4,
+  };
+}
+
+export async function getPageDimensions(
+  doc: LoadedPdfDocument,
+  pageNum: number,
+  extraRotation = 0,
+): Promise<{ width: number; height: number }> {
+  const page = await doc.getPage(pageNum);
+  const viewport = page.getViewport({ scale: 1, rotation: (page.rotate + extraRotation) % 360 });
+  return {
+    width: viewport.width,
+    height: viewport.height,
+  };
+}
+
+async function resolveOutlineNode(
+  doc: LoadedPdfDocument,
+  rawNode: {
+    title: string;
+    dest: string | unknown[] | null;
+    items?: Array<{ title: string; dest: string | unknown[] | null; items?: unknown[] }>;
+  },
+): Promise<OutlineItem> {
+  let page: number | null = null;
+  try {
+    let dest = rawNode.dest;
+    if (typeof dest === 'string') {
+      dest = await doc.getDestination(dest);
+    }
+    if (Array.isArray(dest) && dest[0]) {
+      const ref = dest[0] as Parameters<PDFDocumentProxy['getPageIndex']>[0];
+      const idx = await doc.getPageIndex(ref);
+      page = idx + 1;
+    }
+  } catch {
+    page = null;
+  }
+
+  const children: OutlineItem[] = [];
+  if (Array.isArray(rawNode.items)) {
+    for (const child of rawNode.items) {
+      children.push(
+        await resolveOutlineNode(
+          doc,
+          child as {
+            title: string;
+            dest: string | unknown[] | null;
+            items?: Array<{ title: string; dest: string | unknown[] | null; items?: unknown[] }>;
+          },
+        ),
+      );
+    }
+  }
+
+  return {
+    title: rawNode.title || 'Untitled',
+    page,
+    items: children,
+  };
+}
+
+export async function extractOutline(doc: LoadedPdfDocument): Promise<OutlineItem[]> {
+  try {
+    const rawOutline = await doc.getOutline();
+    if (!rawOutline || rawOutline.length === 0) return [];
+    const resolved: OutlineItem[] = [];
+    for (const node of rawOutline) {
+      resolved.push(await resolveOutlineNode(doc, node));
+    }
+    return resolved;
+  } catch {
+    return [];
+  }
+}
+
+export async function searchPdfText(
+  doc: LoadedPdfDocument,
+  query: string,
+): Promise<SearchMatch[]> {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+
+  const matches: SearchMatch[] = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    const text = content.items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join(' ')
+      .replace(/\s+/g, ' ');
+    const lower = text.toLowerCase();
+
+    let pos = 0;
+    let indexInPage = 0;
+    while ((pos = lower.indexOf(needle, pos)) !== -1) {
+      const start = Math.max(0, pos - 24);
+      const end = Math.min(text.length, pos + needle.length + 24);
+      matches.push({
+        page: p,
+        indexInPage,
+        snippet: text.slice(start, end).trim(),
+      });
+      pos += needle.length;
+      indexInPage += 1;
+      if (matches.length >= 200) return matches;
+    }
+  }
+  return matches;
+}
+
+const MAX_EXPORT_DIMENSION = 4096;
+
+export async function exportPageToImageBlob(
+  doc: LoadedPdfDocument,
+  pageNum: number,
+  format: 'png' | 'jpeg',
+  scale = 2,
+  extraRotation = 0,
+): Promise<Blob> {
+  const page = await doc.getPage(pageNum);
+  const rotation = (page.rotate + extraRotation) % 360;
+  let viewport = page.getViewport({ scale, rotation });
+
+  const maxSide = Math.max(viewport.width, viewport.height);
+  if (maxSide > MAX_EXPORT_DIMENSION) {
+    const clampFactor = MAX_EXPORT_DIMENSION / maxSide;
+    viewport = page.getViewport({ scale: scale * clampFactor, rotation });
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.min(MAX_EXPORT_DIMENSION, Math.max(1, Math.floor(viewport.width)));
+  canvas.height = Math.min(MAX_EXPORT_DIMENSION, Math.max(1, Math.floor(viewport.height)));
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) {
+    throw new Error('Could not acquire 2D canvas context for export.');
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  await page.render({ canvasContext: ctx, viewport }).promise;
+
+  const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+  const quality = format === 'jpeg' ? 0.92 : undefined;
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (result) => {
+        if (result) resolve(result);
+        else reject(new Error('Canvas image export failed.'));
+      },
+      mime,
+      quality,
+    );
+  });
+
+  // Immediately release canvas buffer
+  canvas.width = 0;
+  canvas.height = 0;
+  return blob;
+}

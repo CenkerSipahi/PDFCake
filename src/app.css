@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Warm Paper Light */
+  --color-canvas: 250 247 242;       /* #FAF7F2 */
+  --color-surface: 255 255 255;      /* #FFFFFF */
+  --color-subtle: 242 237 229;       /* #F2EDE5 */
+  --color-ink: 31 36 45;             /* #1F242D */
+  --color-ink-muted: 95 100 112;     /* #5F6470 - AA contrast on paper & white */
+  --color-line: 232 225 215;         /* #E8E1D7 */
+  --color-accent: 217 93 57;         /* #D95D39 */
+  --color-accent-solid: 194 77 44;   /* #C24D2C - >= 4.9:1 contrast with white ink */
+  --color-accent-hover: 173 66 36;   /* #AD4224 */
+  --color-accent-soft: 249 233 227;  /* #F9E9E3 */
+  --color-accent-ink: 255 255 255;   /* #FFFFFF */
+}
+
+.dark {
+  /* Charcoal Dark */
+  --color-canvas: 20 22 27;          /* #14161B */
+  --color-surface: 28 31 38;         /* #1C1F26 */
+  --color-subtle: 36 40 49;          /* #242831 */
+  --color-ink: 244 241 236;          /* #F4F1EC */
+  --color-ink-muted: 162 169 182;    /* #A2A9B6 - AA contrast on dark */
+  --color-line: 46 51 62;            /* #2E333E */
+  --color-accent: 244 140 102;       /* #F48C66 */
+  --color-accent-solid: 244 140 102; /* #F48C66 - >= 7.5:1 contrast with dark ink */
+  --color-accent-hover: 247 160 128; /* #F7A080 */
+  --color-accent-soft: 58 37 31;     /* #3A251F */
+  --color-accent-ink: 20 22 27;      /* #14161B */
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: rgb(var(--color-canvas));
+  color: rgb(var(--color-ink));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 2px;
+}
+
+/* PDF reading filters */
+.pdf-filter-original {
+  filter: none;
+}
+
+.pdf-filter-sepia {
+  filter: sepia(0.28) brightness(0.96) contrast(0.98);
+}
+
+.pdf-filter-soft-invert {
+  filter: invert(0.88) hue-rotate(180deg) brightness(0.96) contrast(0.95);
+}
+
+/* Subtle desktop scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--color-line));
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--color-ink-muted) / 0.45);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

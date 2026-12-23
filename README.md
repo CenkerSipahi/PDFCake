@@ -1,0 +1,183 @@
+<p align="center">
+  <img src="public/brand/logo-horizontal.svg" alt="PDFCake logo" width="320" />
+</p>
+
+<p align="center">
+  <strong>Quiet clarity for PDF documents.</strong><br />
+  A lightweight, local-first, open-source cross-platform PDF desktop studio built with Tauri v2, Rust, Svelte 5, PDF.js, and <code>pdf-lib</code>.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Version-0.1.0-1F242D.svg" alt="Version 0.1.0" />
+  <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
+  <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
+</p>
+
+---
+
+## Documentation Hub / Dokümantasyon
+
+| Language | How It Works | Features | Marketing & Launch Kit |
+| :--- | :--- | :--- | :--- |
+| **English** | [How It Works](docs/en/HOW_IT_WORKS.md) | [Features](docs/en/FEATURES.md) | [Marketing](docs/en/MARKETING.md) |
+| **Türkçe** | [Nasıl Çalışır?](docs/tr/NASIL_CALISIR.md) | [Özellikler](docs/tr/OZELLIKLER.md) | [Pazarlama](docs/tr/PAZARLAMA.md) |
+
+- [Changelog & Release History](CHANGELOG.md)
+- [Third-Party Notices & License Audit](THIRD_PARTY_NOTICES.md)
+- Repository: [github.com/CenkerSipahi/PDFCake](https://github.com/CenkerSipahi/PDFCake)
+
+---
+
+## Why PDFCake?
+
+PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed around calm typography, low-noise tools, and strict local privacy:
+
+- **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
+- **Native Rust Backend + Clean Web Abstraction:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`) run in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) preserves a clean `pdf-lib` fallback (`webOps.ts`) for in-memory edits and optional future web/PWA publishing.
+- **Bounded Canvas Memory:** Rendered PDF pages use visible-page virtualization (`±1` buffer) backed by byte-budgeted LRU caches (`96 MB` for the main viewport, `16 MB` for sidebar thumbnails) that actively release evicted `<canvas>` buffers.
+- **Permissive Open-Source Stack:** MIT-licensed with **zero AGPL/GPL core dependencies**.
+- **Bilingual Interface:** Built-in English and Turkish (`EN` / `TR`) UI with full key parity.
+
+---
+
+## Logo Concept Picker
+
+PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](public/brand/concepts) so contributors and users can compare directions alongside the active brand assets ([`logo-horizontal.svg`](public/brand/logo-horizontal.svg), [`logo-horizontal-dark.svg`](public/brand/logo-horizontal-dark.svg), [`logo-mark.svg`](public/brand/logo-mark.svg), [`favicon.svg`](public/brand/favicon.svg)):
+
+| Concept | Preview | Direction | SVG File |
+| :--- | :---: | :--- | :--- |
+| **Concept 1 — Layered Slice** *(active)* | <img src="public/brand/concepts/concept-1-layered-slice.svg" alt="Concept 1: Layered Cake Page Slice" width="56" /> | Stacked paper & sponge layers with terracotta and golden-apricot warmth | [concept-1-layered-slice.svg](public/brand/concepts/concept-1-layered-slice.svg) |
+| **Concept 2 — Folded Ribbon** | <img src="public/brand/concepts/concept-2-folded-ribbon.svg" alt="Concept 2: Origami Folded P-Ribbon" width="56" /> | Origami "P" ribbon with a charcoal spine and folded dog-ear corner | [concept-2-folded-ribbon.svg](public/brand/concepts/concept-2-folded-ribbon.svg) |
+| **Concept 3 — Minimal Monogram** | <img src="public/brand/concepts/concept-3-minimal-monogram.svg" alt="Concept 3: Minimal Stacked Sheet Monogram" width="56" /> | Three cascading document sheets with a clean dog-ear fold | [concept-3-minimal-monogram.svg](public/brand/concepts/concept-3-minimal-monogram.svg) |
+
+---
+
+## Desktop Screenshots
+
+> **Note (`v0.1.0`):** Post-build desktop screenshots (Light & Dark themes, Page Tools, Metadata Stripper, and Annotation toolbar) will be placed under `docs/assets/` once the packaged desktop binaries are captured on target platforms.
+
+---
+
+## Key Features at a Glance
+
+- **Multi-Tab Reader & Sample Guide:** Open multiple local PDFs via native file dialogs or drag-and-drop, or launch the built-in sample guide (`pdfcake-sample-guide.pdf`).
+- **Reading Comfort:** Light (`Warm Paper`) and Dark (`Charcoal`) themes, plus three non-destructive reading filters (`Original`, `Warm sepia`, `Soft invert`).
+- **Navigation & Full-Text Search:** Collapsible sidebar with page thumbnails and PDF outline bookmarks, plus cross-page text search with snippets.
+- **Command Palette (`Ctrl/Cmd + K`):** Filter actions or type `:<page>` (for example `:12`) to jump directly to any page.
+- **Annotations:** Highlight, Sticky Note, Freehand Draw, and Text Label overlays with per-action undo, per-page clear, and PDF embedding on Save.
+- **Page & Document Studio:** Merge multiple PDFs, split/extract ranges (`1-3, 5, 7-9`), rotate pages in 90° increments, delete pages, drag-and-drop reorder thumbnails, and export individual pages as `PNG` or `JPEG` (`1x`, `1.5x`, `2x`, `3x`).
+- **Metadata Inspection & Stripping:** View PDF Info fields (`Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, page count) and strip both trailer `Info` and XMP `Metadata` streams into a clean copy.
+
+See [Features (EN)](docs/en/FEATURES.md) or [Özellikler (TR)](docs/tr/OZELLIKLER.md) for the complete reference.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+O` / `Cmd+O` | Open PDF file(s) |
+| `Ctrl+S` / `Cmd+S` | Save active PDF |
+| `Ctrl+Shift+S` / `Cmd+Shift+S` | Save active PDF as... |
+| `Ctrl+K` / `Cmd+K` | Toggle Command Palette (supports `:page`) |
+| `Ctrl+B` / `Cmd+B` | Toggle Sidebar (Thumbnails / Outline) |
+| `Ctrl+F` / `Cmd+F` | Find in active document |
+| `Shift+I` | Cycle reading filter (`Original` → `Warm sepia` → `Soft invert`) |
+| `Esc` | Close open palette, modal, or search bar |
+
+---
+
+## Rust + Tauri v2 Setup & Build Instructions
+
+### Prerequisites by Platform
+
+PDFCake requires **Node.js (LTS)**, **Rust (`rustup` + `cargo`)**, and platform native dependencies for **Tauri v2**.
+
+#### Windows (10 / 11)
+
+1. Install **Rust** using `winget`:
+   ```powershell
+   winget install Rustlang.Rustup
+   ```
+   Restart your terminal after installation and verify `rustc --version` and `cargo --version`.
+2. Install **Microsoft C++ Build Tools** (Visual Studio Installer → select the **"Desktop development with C++"** workload).
+3. Ensure **Microsoft Edge WebView2** is installed (included by default on Windows 10/11).
+4. Install **Node.js (LTS)** (e.g. `winget install OpenJS.NodeJS.LTS`).
+
+#### macOS
+
+1. Install **Xcode Command Line Tools**:
+   ```bash
+   xcode-select --install
+   ```
+2. Install **Rust**:
+   ```bash
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+3. Install **Node.js (LTS)** (via [nodejs.org](https://nodejs.org/) or `brew install node`).
+
+#### Linux (Debian / Ubuntu example)
+
+1. Install **Tauri v2 system libraries** (WebKitGTK & build essentials):
+   ```bash
+   sudo apt update
+   sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+   ```
+   *(For Fedora, Arch, and other distributions, refer to the official [Tauri v2 Prerequisites](https://v2.tauri.app/start/prerequisites/).)*
+2. Install **Rust**:
+   ```bash
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+3. Install **Node.js (LTS)**.
+
+### Clone, Run & Build
+
+```bash
+git clone https://github.com/CenkerSipahi/PDFCake.git
+cd PDFCake
+npm install
+```
+
+Run the desktop app in development mode:
+```bash
+npm run tauri dev
+```
+
+Build native desktop installers for the current OS:
+```bash
+npm run tauri build
+```
+
+Optional frontend-only dev/preview (runs in the browser via the `bridge.ts` + `pdf-lib` fallback):
+```bash
+npm run dev
+```
+
+### Verification & Tests
+
+```bash
+npm run check                  # Svelte & TypeScript static check (svelte-check)
+npm test                       # Frontend unit & pipeline tests (vitest run)
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust pdf_ops unit tests
+```
+
+---
+
+## Version & Release Preservation Policy
+
+PDFCake follows a strict **Version & Release Preservation Policy** so users and maintainers can always retrieve, verify, or roll back to any historical release:
+
+1. **Milestone Git Tags (`v*`):** Every released milestone is tagged in Git using Semantic Versioning prefixed with `v` (for example, `v0.1.0`).
+2. **Permanent GitHub Releases:** Every `v*` tag is permanently preserved on [GitHub Releases](https://github.com/CenkerSipahi/PDFCake/releases) with release notes matching [`CHANGELOG.md`](CHANGELOG.md). Old releases are never deleted.
+3. **Cross-Platform Installers:** Each milestone release publishes native desktop installers built via Tauri v2 (`bundle.targets: "all"`):
+   - **Windows:** `.msi` / `.exe`
+   - **macOS:** `.dmg`
+   - **Linux:** `.AppImage` / `.deb` / `.rpm`
+
+---
+
+## License
+
+PDFCake is licensed under the **MIT License** — see [`LICENSE`](LICENSE).  
+For complete dependency license details, see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

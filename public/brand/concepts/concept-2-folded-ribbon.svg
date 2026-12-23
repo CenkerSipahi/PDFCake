@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PDFCake Concept 2: Origami Folded P-Ribbon">
+  <g id="icon">
+    <!-- Left vertical charcoal spine -->
+    <path d="M 14 10 Q 14 8 16 8 L 26 8 L 26 54 Q 26 56 24 56 L 16 56 Q 14 56 14 54 Z" fill="#1F242D"/>
+    <!-- Folded terracotta P-loop -->
+    <path d="M 24 8 L 40 8 L 50 18 L 50 30 Q 50 37 43 37 L 26 37 L 26 27 L 39 27 Q 40 27 40 26 L 40 19 Q 40 18 39 18 L 24 18 Z" fill="#D95D39"/>
+    <!-- Origami corner crease / dog-ear fold -->
+    <path d="M 40 8 L 50 18 L 42 18 Q 40 18 40 16 Z" fill="#F0A202"/>
+    <!-- Ribbon overlap facet at stem join -->
+    <polygon points="14,8 26,8 26,18" fill="#F48C66"/>
+  </g>
+</svg>

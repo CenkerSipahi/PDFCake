@@ -1,0 +1,272 @@
+import type { AnnotationItem, PagePlanItem, PdfMetadata } from '../types';
+import {
+  extractPdfPages,
+  mergePdfBytes,
+  readPdfMetadata,
+  savePdfWithAnnotations,
+  stripPdfMetadata,
+  transformPdfPages,
+} from './webOps';
+
+export interface OpenedPdfFile {
+  name: string;
+  bytes: Uint8Array;
+  filePath?: string;
+}
+
+export function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+function baseName(filePath: string): string {
+  const parts = filePath.split(/[/\\]/);
+  return parts[parts.length - 1] || 'document.pdf';
+}
+
+function pickFilesViaInput(multiple: boolean): Promise<OpenedPdfFile[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf,application/pdf';
+    input.multiple = multiple;
+    input.style.display = 'none';
+
+    let settled = false;
+    const finish = (files: OpenedPdfFile[]) => {
+      if (settled) return;
+      settled = true;
+      input.remove();
+      resolve(files);
+    };
+
+    input.addEventListener('change', async () => {
+      const list = Array.from(input.files ?? []);
+      const results: OpenedPdfFile[] = [];
+      for (const file of list) {
+        const buffer = await file.arrayBuffer();
+        results.push({
+          name: file.name,
+          bytes: new Uint8Array(buffer),
+        });
+      }
+      finish(results);
+    });
+
+    input.addEventListener('cancel', () => finish([]));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+function sanitizeDownloadFilename(filename: string): string {
+  const cleaned = filename
+    .replace(/[\x00-\x1F\x7F]/g, '')
+    .replace(/[/\\<>:"|?*]/g, '_')
+    .replace(/^\.+/, '')
+    .trim();
+  return cleaned || 'document';
+}
+
+function downloadBlob(filename: string, blob: Blob): void {
+  const safeName = sanitizeDownloadFilename(filename);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = safeName;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function openPdfFiles(multiple = true): Promise<OpenedPdfFile[]> {
+  if (isTauri()) {
+    const [{ open }, { readFile }] = await Promise.all([
+      import('@tauri-apps/plugin-dialog'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    const selected = await open({
+      multiple,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (!selected) return [];
+    const paths = Array.isArray(selected) ? selected : [selected];
+    const results: OpenedPdfFile[] = [];
+    for (const filePath of paths) {
+      const data = await readFile(filePath);
+      results.push({
+        name: baseName(filePath),
+        filePath,
+        bytes: new Uint8Array(data),
+      });
+    }
+    return results;
+  }
+
+  return pickFilesViaInput(multiple);
+}
+
+export async function savePdfBytes(
+  bytes: Uint8Array,
+  suggestedName: string,
+  targetPath?: string,
+): Promise<string | null> {
+  if (isTauri()) {
+    const [{ save }, { writeFile }] = await Promise.all([
+      import('@tauri-apps/plugin-dialog'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    const outPath =
+      targetPath ||
+      (await save({
+        defaultPath: suggestedName.endsWith('.pdf') ? suggestedName : `${suggestedName}.pdf`,
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      }));
+    if (!outPath) return null;
+    await writeFile(outPath, bytes);
+    return outPath;
+  }
+
+  const filename = suggestedName.endsWith('.pdf') ? suggestedName : `${suggestedName}.pdf`;
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  downloadBlob(filename, new Blob([copy.buffer], { type: 'application/pdf' }));
+  return filename;
+}
+
+export async function saveImageBlob(
+  blob: Blob,
+  suggestedName: string,
+  format: 'png' | 'jpeg',
+): Promise<string | null> {
+  const ext = format === 'jpeg' ? 'jpg' : 'png';
+  const filename = suggestedName.endsWith(`.${ext}`) ? suggestedName : `${suggestedName}.${ext}`;
+
+  if (isTauri()) {
+    const [{ save }, { writeFile }] = await Promise.all([
+      import('@tauri-apps/plugin-dialog'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    const outPath = await save({
+      defaultPath: filename,
+      filters: [{ name: format.toUpperCase(), extensions: [ext] }],
+    });
+    if (!outPath) return null;
+    const buffer = await blob.arrayBuffer();
+    await writeFile(outPath, new Uint8Array(buffer));
+    return outPath;
+  }
+
+  downloadBlob(filename, blob);
+  return filename;
+}
+
+export async function mergePdfs(
+  sources: Array<{ bytes: Uint8Array; filePath?: string }>,
+  outputPath?: string,
+): Promise<Uint8Array> {
+  const allHavePaths = sources.length > 0 && sources.every((s) => Boolean(s.filePath));
+  if (isTauri() && allHavePaths && outputPath) {
+    const [{ invoke }, { readFile }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    await invoke('merge_pdfs', {
+      inputPaths: sources.map((s) => s.filePath),
+      outputPath,
+    });
+    const result = await readFile(outputPath);
+    return new Uint8Array(result);
+  }
+  return mergePdfBytes(sources.map((s) => s.bytes));
+}
+
+export async function splitPdf(
+  source: { bytes: Uint8Array; filePath?: string },
+  pages1Based: number[],
+  outputPath?: string,
+): Promise<Uint8Array> {
+  if (isTauri() && source.filePath && outputPath) {
+    const [{ invoke }, { readFile }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    await invoke('split_pdf', {
+      inputPath: source.filePath,
+      pages: pages1Based,
+      outputPath,
+    });
+    const result = await readFile(outputPath);
+    return new Uint8Array(result);
+  }
+  return extractPdfPages(source.bytes, pages1Based);
+}
+
+export async function transformPages(
+  source: { bytes: Uint8Array; filePath?: string },
+  plan: PagePlanItem[],
+  outputPath?: string,
+): Promise<Uint8Array> {
+  if (isTauri() && source.filePath && outputPath) {
+    const [{ invoke }, { readFile }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    await invoke('transform_pages', {
+      inputPath: source.filePath,
+      pagePlan: plan,
+      outputPath,
+    });
+    const result = await readFile(outputPath);
+    return new Uint8Array(result);
+  }
+  return transformPdfPages(source.bytes, plan);
+}
+
+export async function getMetadata(
+  source: { bytes: Uint8Array; filePath?: string },
+): Promise<PdfMetadata> {
+  if (isTauri() && source.filePath) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const result = await invoke<Partial<PdfMetadata>>('get_metadata', {
+      inputPath: source.filePath,
+    });
+    return {
+      title: result.title ?? '',
+      author: result.author ?? '',
+      subject: result.subject ?? '',
+      keywords: result.keywords ?? '',
+      creator: result.creator ?? '',
+      producer: result.producer ?? '',
+      pageCount: result.pageCount ?? 0,
+    };
+  }
+  return readPdfMetadata(source.bytes);
+}
+
+export async function stripMetadata(
+  source: { bytes: Uint8Array; filePath?: string },
+  outputPath?: string,
+): Promise<Uint8Array> {
+  if (isTauri() && source.filePath && outputPath) {
+    const [{ invoke }, { readFile }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    await invoke('strip_metadata', {
+      inputPath: source.filePath,
+      outputPath,
+    });
+    const result = await readFile(outputPath);
+    return new Uint8Array(result);
+  }
+  return stripPdfMetadata(source.bytes);
+}
+
+export async function applyAnnotations(
+  bytes: Uint8Array,
+  annotations: AnnotationItem[],
+): Promise<Uint8Array> {
+  return savePdfWithAnnotations(bytes, annotations);
+}
