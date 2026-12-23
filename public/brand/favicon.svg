@@ -1,13 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="PDFCake Favicon">
-  <g id="tile">
-    <rect x="1" y="1" width="30" height="30" rx="7" fill="#1F242D"/>
-  </g>
-  <g id="icon" transform="translate(3.5, 3.2) scale(0.39)">
-    <path d="M 10.2 24.4 L 43.8 10.4 Q 46.2 9.4 48.0 11.4 Q 52.8 16.8 54.8 23.6 Q 55.2 25.0 53.6 25.0 L 10.4 25.0 Q 8.8 25.0 10.2 24.4 Z" fill="#F48C66"/>
-    <rect x="9" y="25" width="46" height="7.5" rx="1.2" fill="#D95D39"/>
-    <rect x="9" y="32.5" width="46" height="4" fill="#FAF7F2"/>
-    <rect x="9" y="36.5" width="46" height="7" rx="1.2" fill="#F0A202"/>
-    <rect x="9" y="43.5" width="46" height="4" fill="#FAF7F2"/>
-    <path d="M 9 48.5 Q 9 47.5 10 47.5 L 54 47.5 Q 55 47.5 55 48.5 L 55 52.5 Q 55 55 52.5 55 L 11.5 55 Q 9 55 9 52.5 Z" fill="#D95D39"/>
+  <g id="icon">
+    <path d="M 7.5 2 L 20 2 L 27 9 L 27 27.5 Q 27 30 24.5 30 L 7.5 30 Q 5 30 5 27.5 L 5 4.5 Q 5 2 7.5 2 Z" fill="#D95D39"/>
+    <path d="M 20 2 L 27 9 L 22.5 9 Q 20 9 20 6.5 Z" fill="#F4A582"/>
+    <g transform="translate(6.75, 5.75) scale(0.28)">
+      <path d="M 10.2 24.4 L 43.8 10.4 Q 46.2 9.4 48.0 11.4 Q 52.8 16.8 54.8 23.6 Q 55.2 25.0 53.6 25.0 L 10.4 25.0 Q 8.8 25.0 10.2 24.4 Z" fill="#FAF7F2"/>
+      <rect x="9" y="25" width="46" height="7" rx="1.2" fill="#F48C66"/>
+      <rect x="9" y="32" width="46" height="4" fill="#FAF7F2"/>
+      <rect x="9" y="36" width="46" height="7" rx="1.2" fill="#F0A202"/>
+      <rect x="9" y="43" width="46" height="3.8" fill="#FAF7F2"/>
+    </g>
+    <text x="16" y="26.5" text-anchor="middle" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="8.2" font-weight="800" letter-spacing="0.2" fill="#FFFFFF">PDF</text>
   </g>
 </svg>

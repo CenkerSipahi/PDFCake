@@ -30,6 +30,7 @@
     Layers3,
     Award,
     RefreshCw,
+    Sparkles,
   } from 'lucide-svelte';
   import { lang, t, toggleLanguage } from '../i18n';
   import { isTauri } from '../pdf/bridge';
@@ -65,6 +66,7 @@
     onSave: () => void;
     onSaveAs: () => void;
     onPrint: () => void;
+    onStartTour: () => void;
   }
 
   let {
@@ -97,6 +99,7 @@
     onSave,
     onSaveAs,
     onPrint,
+    onStartTour,
   }: Props = $props();
 
   let menuOpen = $state(false);
@@ -258,6 +261,9 @@
           <button type="button" onclick={() => runMenuAction(onOpenUpdates)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
             <RefreshCw size={13} /> {$t.checkUpdates}
           </button>
+          <button type="button" onclick={() => runMenuAction(onStartTour)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Sparkles size={13} /> {$t.guidedTour}
+          </button>
           <div class="my-1 h-px bg-line"></div>
           <button type="button" onclick={() => runMenuAction(onToggleTheme)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
             {#if theme === 'dark'}<Sun size={13} />{:else}<Moon size={13} />{/if}
@@ -295,6 +301,7 @@
 
     <!-- Integrated PDF Tabs right inside the custom titlebar -->
     <div
+      data-tour="titlebar-tabs"
       class="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto pt-1 [scrollbar-width:none]"
       role="tablist"
       aria-label="Open documents"
@@ -374,6 +381,7 @@
 
       <button
         type="button"
+        data-tour="command-palette"
         onclick={onOpenPalette}
         class="mr-1 inline-flex h-6 items-center gap-0.5 rounded border border-line bg-canvas px-1.5 text-[10px] font-medium text-ink-muted transition-colors hover:text-ink"
         title={`${$t.commandPalette} (Ctrl+K)`}
@@ -422,7 +430,7 @@
 
   <!-- Row 2: Acrobat-style Action Ribbon -->
   <div class="flex h-[38px] items-center justify-between gap-2 bg-surface px-2.5">
-    <nav class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" aria-label="PDF tools">
+    <nav data-tour="ribbon-tools" class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" aria-label="PDF tools">
       <button
         type="button"
         onclick={() => onOpenTools('merge')}

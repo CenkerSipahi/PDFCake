@@ -11,7 +11,6 @@
     stripMetadata,
     writeBytesToPath,
   } from '../pdf/bridge';
-  import { addWatermarkToPdf } from '../pdf/webOps';
   import type { PdfTab } from '../types';
 
   interface Props {
@@ -102,6 +101,7 @@
           } else if (action === 'strip') {
             outBytes = await stripMetadata({ bytes: it.bytes, filePath: it.filePath });
           } else {
+            const { addWatermarkToPdf } = await import('../pdf/webOps');
             outBytes = await addWatermarkToPdf(it.bytes, { text: wmText, opacity: 0.22, angle: 45 });
           }
           if (outDir && isTauri()) {

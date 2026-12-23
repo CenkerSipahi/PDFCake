@@ -19,7 +19,6 @@
     savePdfBytes,
     splitPdf,
   } from '../pdf/bridge';
-  import { parsePageRange } from '../pdf/webOps';
   import { exportPageToImageBlob, type LoadedPdfDocument } from '../pdf/viewerEngine';
   import type { CompressProfile, CompressResult, PdfTab } from '../types';
 
@@ -192,6 +191,7 @@
     errorMsg = '';
     let pages: number[];
     try {
+      const { parsePageRange } = await import('../pdf/webOps');
       pages = parsePageRange(splitRange, activeTab.pageCount);
     } catch {
       errorMsg = $t.errorInvalidRange;

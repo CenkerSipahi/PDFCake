@@ -30,6 +30,40 @@ export interface RenderedPageResult {
   byteEstimate: number;
 }
 
+export const MAX_CANVAS_DIM = 3072;
+export const MAX_CANVAS_PIXELS = 8_000_000;
+export const MAX_VIEWPORT_DPR = 1.5;
+
+/**
+ * Computes a GPU-safe render scale so high zoom never exceeds WebView2/Chromium
+ * max canvas texture dimensions or explodes RAM with huge backing stores.
+ */
+export function computeSafeRenderScale(
+  pageWidth: number,
+  pageHeight: number,
+  scale: number,
+  dpr = 1,
+  maxDim = MAX_CANVAS_DIM,
+  maxPixels = MAX_CANVAS_PIXELS,
+): number {
+  const safeDpr = Math.min(Math.max(dpr, 1), MAX_VIEWPORT_DPR);
+  let targetScale = Math.max(0.05, scale) * safeDpr;
+  const w = Math.max(1, pageWidth);
+  const h = Math.max(1, pageHeight);
+
+  const longest = Math.max(w * targetScale, h * targetScale);
+  if (longest > maxDim) {
+    targetScale *= maxDim / longest;
+  }
+
+  const pixels = w * targetScale * (h * targetScale);
+  if (pixels > maxPixels) {
+    targetScale *= Math.sqrt(maxPixels / pixels);
+  }
+
+  return Math.max(0.05, targetScale);
+}
+
 export async function renderPageToCanvas(
   doc: LoadedPdfDocument,
   pageNum: number,
@@ -39,20 +73,29 @@ export async function renderPageToCanvas(
   onTask?: (task: RenderTask) => void,
 ): Promise<RenderedPageResult> {
   const page = await doc.getPage(pageNum);
-  const deviceRatio = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const deviceRatio = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, MAX_VIEWPORT_DPR) : 1;
   const baseRotation = (page.rotate + extraRotation) % 360;
+  const baseViewport = page.getViewport({ scale: 1, rotation: baseRotation });
   const cssViewport = page.getViewport({ scale, rotation: baseRotation });
-  const renderViewport = page.getViewport({ scale: scale * deviceRatio, rotation: baseRotation });
+  const safeScale = computeSafeRenderScale(
+    baseViewport.width,
+    baseViewport.height,
+    scale,
+    deviceRatio,
+  );
+  const renderViewport = page.getViewport({ scale: safeScale, rotation: baseRotation });
 
-  canvas.width = Math.max(1, Math.floor(renderViewport.width));
-  canvas.height = Math.max(1, Math.floor(renderViewport.height));
+  canvas.width = Math.max(1, Math.min(MAX_CANVAS_DIM, Math.floor(renderViewport.width)));
+  canvas.height = Math.max(1, Math.min(MAX_CANVAS_DIM, Math.floor(renderViewport.height)));
 
-  const ctx = canvas.getContext('2d', { alpha: false });
+  // Use alpha: true so resized/evicted/cancelled canvases reveal the white page card instead of solid black
+  const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) {
     throw new Error('Could not acquire 2D canvas context.');
   }
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -68,6 +111,34 @@ export async function renderPageToCanvas(
     height: Math.floor(cssViewport.height),
     byteEstimate: canvas.width * canvas.height * 4,
   };
+}
+
+/**
+ * Renders PDF.js selectable text layer spans aligned to exact page CSS viewport.
+ */
+export async function renderPageTextLayer(
+  doc: LoadedPdfDocument,
+  pageNum: number,
+  container: HTMLDivElement,
+  scale: number,
+  extraRotation = 0,
+): Promise<void> {
+  const page = await doc.getPage(pageNum);
+  const baseRotation = (page.rotate + extraRotation) % 360;
+  const cssViewport = page.getViewport({ scale, rotation: baseRotation });
+  const textContent = await page.getTextContent();
+
+  container.innerHTML = '';
+  container.style.setProperty('--scale-factor', String(scale));
+  container.style.width = `${Math.floor(cssViewport.width)}px`;
+  container.style.height = `${Math.floor(cssViewport.height)}px`;
+
+  const layer = new pdfjsLib.TextLayer({
+    textContentSource: textContent,
+    container,
+    viewport: cssViewport,
+  });
+  await layer.render();
 }
 
 export async function getPageDimensions(

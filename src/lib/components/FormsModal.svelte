@@ -1,7 +1,6 @@
 <script lang="ts">
   import { ClipboardList, X } from 'lucide-svelte';
   import { t } from '../i18n';
-  import { fillFormFields, inspectFormFields } from '../pdf/webOps';
   import type { FormFieldInfo, PdfTab } from '../types';
 
   interface Props {
@@ -22,7 +21,8 @@
   $effect(() => {
     if (!open || !activeTab) return;
     loading = true;
-    inspectFormFields(activeTab.bytes)
+    import('../pdf/webOps')
+      .then(({ inspectFormFields }) => inspectFormFields(activeTab.bytes))
       .then((list) => {
         fields = list;
         const map: Record<string, string | boolean> = {};
@@ -41,6 +41,7 @@
     if (!activeTab) return;
     loading = true;
     try {
+      const { fillFormFields } = await import('../pdf/webOps');
       const next = await fillFormFields(activeTab.bytes, values, flatten);
       onBytesUpdated(activeTab.id, next);
       onStatus($t.statusFormsApplied, false);

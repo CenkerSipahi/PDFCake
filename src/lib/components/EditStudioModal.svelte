@@ -1,12 +1,6 @@
 <script lang="ts">
   import { Droplets, Heading, ImagePlus, Type, X } from 'lucide-svelte';
   import { t } from '../i18n';
-  import {
-    addHeaderFooterToPdf,
-    addStyledTextToPdf,
-    addWatermarkToPdf,
-    insertImageIntoPdf,
-  } from '../pdf/webOps';
   import type { PdfTab } from '../types';
 
   interface Props {
@@ -78,6 +72,7 @@
     if (!activeTab) return;
     busy = true;
     try {
+      const { addWatermarkToPdf } = await import('../pdf/webOps');
       const next = await addWatermarkToPdf(activeTab.bytes, {
         text: wmText,
         opacity: wmOpacity,
@@ -100,6 +95,7 @@
     if (!activeTab) return;
     busy = true;
     try {
+      const { addHeaderFooterToPdf } = await import('../pdf/webOps');
       const next = await addHeaderFooterToPdf(activeTab.bytes, {
         headerLeft,
         headerCenter,
@@ -124,6 +120,7 @@
     if (!activeTab || !imgBytes) return;
     busy = true;
     try {
+      const { insertImageIntoPdf } = await import('../pdf/webOps');
       const next = await insertImageIntoPdf(activeTab.bytes, {
         imageBytes: imgBytes,
         mimeType: imgMime,
@@ -146,6 +143,7 @@
     if (!activeTab || !stText.trim()) return;
     busy = true;
     try {
+      const { addStyledTextToPdf } = await import('../pdf/webOps');
       const next = await addStyledTextToPdf(activeTab.bytes, {
         pageNum: Math.min(Math.max(1, stPage), activeTab.pageCount),
         text: stText,

@@ -17,6 +17,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.4.0] — Low-RAM 1px Virtualization, Selectable Text, Walkthrough, Installer Languages & New PDF Icon
+
+### Added
+
+- **Selectable PDF Text (`viewerEngine.ts`, `PdfViewport.svelte`, `src/app.css`):** Rendered synchronized PDF.js `TextLayer` spans over every visible page (active in `cursor` mode, non-blocking during annotation tools) with terracotta selection highlights so users can select and `Ctrl+C` copy real text directly from PDFs.
+- **First-Run Interactive Walkthrough (`WalkthroughOverlay.svelte`):** 6-step spotlight tour guiding users across Titlebar & Tabs, Action Ribbon, Sidebar, Left Quick-Annotation Rail, Right Utility Rail, and Command Palette (`Ctrl+K`), persisted via `pdfcake_walkthrough_done` and replayable anytime via Menu or Command Palette.
+- **Installer Language Selection & Single-Language Lazy Loading (`src/lib/locales/`, `nsis/hooks.nsh`, `LanguageSetupModal.svelte`, `get_initial_language`):**
+  - Windows NSIS installer displays an interactive **English / Türkçe** selector (`displayLanguageSelector: true`) and records the chosen language via `NSIS_HOOK_POSTINSTALL`.
+  - macOS / Linux / Web fall back to a clean first-run language picker modal so only the chosen language pack loads into memory.
+  - Split EN/TR dictionaries into lazy chunks (`tr` emits as a separate `15.58 kB` chunk).
+- **Updated PDFCake Logo & App Icons:** Redesigned Concept 1 as a rounded terracotta **dog-ear PDF document** combining the signature layered cake slice and bold white **`PDF`** label; regenerated all SVGs and Tauri desktop icons (`32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico`, `icon.svg`).
+- **Video-Like Animated Demo GIF (`docs/assets/pdfcake-demo.gif`) & Walkthrough Screenshot (`docs/assets/walkthrough.png`):** Rebuilt with smooth moving cursor, terracotta click ripples, smooth zoom-in camera pans, and floating feature callout badges.
+
+### Changed
+
+- **Strict 1-Pixel Virtualization & RAM Reduction (`PdfViewport.svelte`, `Sidebar.svelte`, `App.svelte`):**
+  - Removed off-screen buffers (`rootMargin: '0px'`, `threshold: 0`) so only pages/thumbnails with **≥1 visible pixel** render; off-screen canvases and text layers are immediately evicted.
+  - Tightened LRU budgets (`96 MB → 36 MB` main viewport, `16 MB → 6 MB` thumbnails), thumbnail scale (`0.24 → 0.16`), and DPR cap (`2.0 → 1.5`).
+  - Added inactive background tab sleeping (`sleepInactiveDocs`) so only 1 `PDFDocumentProxy` stays alive in RAM at a time.
+  - Lazy-loaded heavy modules (`pdf-lib` → `448.43 kB`, `node-forge` → `307.20 kB`, `tesseract.js`) via dynamic `import()`.
+
+### Fixed
+
+- **Black Canvas Pages on Partial Scroll / High Zoom:** Added GPU-safe backing-store caps (`MAX_CANVAS_DIM = 3072`, `MAX_CANVAS_PIXELS = 8_000_000`, `computeSafeRenderScale`), switched canvas context to `{ alpha: true }` so resized/evicted/cancelled canvases expose the white card background instead of black, and cleared `renderedSignature` on LRU eviction.
+
+### Verified
+
+- **Rust Unit Tests (`cargo test`):** `9 passed; 0 failed` (added `parses_installer_language_codes`; validated `tauri.conf.json` NSIS hooks).
+- **Frontend Verification:** `svelte-check` (`0 errors`), `vitest run` (`14 passed (14)` including `computeSafeRenderScale` and split-locale EN/TR parity), `vite build` clean code-split bundles.
+- **Headless Edge Live Check:** Confirmed `walkthroughVisible: true`, strict 1px virtualization (Page 1 `595×841`, off-screen pages 2–4 `0×0`), `17` selectable text spans on Page 1, and `300%` zoom white/terracotta pixels (`[255,255,255,255]` / `[217,92,56,255]`, zero black canvas).
+
+---
+
 ## [0.3.1] — Thumbnail Reliability, Zoom Overlap Fix, Native Print & Desktop Polish
 
 ### Fixed

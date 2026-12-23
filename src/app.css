@@ -88,6 +88,49 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+/* PDF.js selectable text layer overlay */
+.pdfcake-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  user-select: text;
+  -webkit-user-select: text;
+  opacity: 1;
+  z-index: 1;
+}
+
+.pdfcake-text-layer span,
+.pdfcake-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdfcake-text-layer span::selection,
+.pdfcake-text-layer ::selection {
+  background: rgb(217 93 57 / 0.28);
+  color: transparent;
+}
+
+.pdfcake-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: -1;
+  cursor: default;
+  user-select: none;
+}
+
+.pdfcake-text-layer .endOfContent.active {
+  top: 0;
+}
+
 /* Native PDF printing: hide app chrome & render ONLY dedicated print pages */
 #pdfcake-print-root {
   display: none;

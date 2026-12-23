@@ -2,12 +2,7 @@
   import { Award, CheckCircle2, KeyRound, ShieldAlert, ShieldCheck, X } from 'lucide-svelte';
   import { t } from '../i18n';
   import { savePdfBytes } from '../pdf/bridge';
-  import {
-    generateSelfSignedP12,
-    signPdfWithP12,
-    verifyPdfSignatures,
-    type DigitalSignatureInfo,
-  } from '../pdf/pkcs7Sign';
+  import type { DigitalSignatureInfo } from '../pdf/pkcs7Sign';
   import type { PdfTab } from '../types';
 
   interface Props {
@@ -40,7 +35,10 @@
 
   $effect(() => {
     if (open && currentTab === 'verify' && activeTab) {
-      sigs = verifyPdfSignatures(activeTab.bytes);
+      const bytes = activeTab.bytes;
+      void import('../pdf/pkcs7Sign').then(({ verifyPdfSignatures }) => {
+        sigs = verifyPdfSignatures(bytes);
+      });
     }
   });
 
@@ -55,6 +53,7 @@
     if (!cn.trim() || !genPassword) return;
     busy = true;
     try {
+      const { generateSelfSignedP12 } = await import('../pdf/pkcs7Sign');
       const res = generateSelfSignedP12({
         commonName: cn,
         organization: org,
@@ -80,6 +79,7 @@
     if (!activeTab || !p12Bytes || !signPassword) return;
     busy = true;
     try {
+      const { signPdfWithP12, verifyPdfSignatures } = await import('../pdf/pkcs7Sign');
       const signed = signPdfWithP12(activeTab.bytes, p12Bytes, signPassword, signReason);
       const stem = activeTab.title.replace(/\.pdf$/i, '');
       const saved = await savePdfBytes(signed, `${stem}-signed.pdf`);
@@ -96,8 +96,9 @@
     }
   }
 
-  function runVerify() {
+  async function runVerify() {
     if (!activeTab) return;
+    const { verifyPdfSignatures } = await import('../pdf/pkcs7Sign');
     sigs = verifyPdfSignatures(activeTab.bytes);
   }
 </script>

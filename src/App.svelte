@@ -5,6 +5,7 @@
   import ConvertModal from './lib/components/ConvertModal.svelte';
   import EditStudioModal from './lib/components/EditStudioModal.svelte';
   import FormsModal from './lib/components/FormsModal.svelte';
+  import LanguageSetupModal from './lib/components/LanguageSetupModal.svelte';
   import MetadataModal from './lib/components/MetadataModal.svelte';
   import PageToolsModal, { type ToolsTab } from './lib/components/PageToolsModal.svelte';
   import PdfViewport from './lib/components/PdfViewport.svelte';
@@ -14,9 +15,11 @@
   import SignCertModal from './lib/components/SignCertModal.svelte';
   import TopBar from './lib/components/TopBar.svelte';
   import UpdateModal from './lib/components/UpdateModal.svelte';
-  import { t, toggleLanguage } from './lib/i18n';
+  import WalkthroughOverlay from './lib/components/WalkthroughOverlay.svelte';
+  import { initLanguage, setLanguage, t, toggleLanguage } from './lib/i18n';
   import {
     applyAnnotations,
+    getInitialLanguage,
     getStartupFiles,
     isTauri,
     openPdfFiles,
@@ -33,7 +36,6 @@
     renderPageWithRedactionsPngBytes,
     type LoadedPdfDocument,
   } from './lib/pdf/viewerEngine';
-  import { applyPermanentRedaction, createSamplePdf } from './lib/pdf/webOps';
   import {
     clearRecentFiles,
     loadRecentFiles,
@@ -44,6 +46,7 @@
   import type {
     AnnotationItem,
     AnnotationTool,
+    Language,
     OutlineItem,
     PagePlanItem,
     PdfTab,
@@ -74,14 +77,74 @@
   const sessionPaths = loadSessionPaths();
   let startupChecked = false;
 
+  const WALKTHROUGH_KEY = 'pdfcake_walkthrough_done';
+
+  let languageSetupOpen = $state(false);
+  let walkthroughOpen = $state(false);
+
+  function shouldShowWalkthrough(): boolean {
+    try {
+      return localStorage.getItem(WALKTHROUGH_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  }
+
+  async function maybeStartWalkthrough() {
+    if (!shouldShowWalkthrough()) return;
+    if (tabs.length === 0) {
+      await handleOpenSample();
+    } else {
+      showingHome = false;
+    }
+    walkthroughOpen = true;
+  }
+
+  async function handleStartTourManually() {
+    paletteOpen = false;
+    if (tabs.length === 0) {
+      await handleOpenSample();
+    } else {
+      showingHome = false;
+    }
+    walkthroughOpen = true;
+  }
+
+  function handleFinishWalkthrough() {
+    walkthroughOpen = false;
+    try {
+      localStorage.setItem(WALKTHROUGH_KEY, '1');
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleSelectInitialLanguage(choice: Language) {
+    await setLanguage(choice);
+    languageSetupOpen = false;
+    await maybeStartWalkthrough();
+  }
+
   $effect(() => {
-    if (startupChecked || !isTauri()) return;
+    if (startupChecked) return;
     startupChecked = true;
-    void getStartupFiles().then(async (paths) => {
-      for (const p of paths) {
-        await openDiskPath(p);
+    void (async () => {
+      const installerLang = await getInitialLanguage();
+      const resolved = await initLanguage(installerLang);
+
+      if (isTauri()) {
+        const paths = await getStartupFiles();
+        for (const p of paths) {
+          await openDiskPath(p);
+        }
       }
-    });
+
+      if (!resolved) {
+        languageSetupOpen = true;
+      } else {
+        await maybeStartWalkthrough();
+      }
+    })();
   });
 
   let paletteOpen = $state(false);
@@ -148,12 +211,27 @@
     readingFilter = order[(order.indexOf(readingFilter) + 1) % order.length];
   }
 
+  /**
+   * Keeps ONLY the active tab's PDFDocumentProxy alive in RAM; inactive tabs sleep
+   * and re-hydrate cleanly from bytes when selected again.
+   */
+  function sleepInactiveDocs(keepTabId: string | null) {
+    for (const [id, doc] of docCache.entries()) {
+      if (id !== keepTabId) {
+        docCache.delete(id);
+        void doc.destroy();
+      }
+    }
+  }
+
   async function activateTabDocument(tab: PdfTab | null) {
     if (!tab) {
+      sleepInactiveDocs(null);
       activeDoc = null;
       activeOutline = [];
       return;
     }
+    sleepInactiveDocs(tab.id);
     let doc = docCache.get(tab.id);
     if (!doc) {
       doc = await loadPdfDocument(tab.bytes, tab.password);
@@ -235,6 +313,7 @@
       rotationByPage: {},
       password,
     };
+    sleepInactiveDocs(id);
     docCache.set(id, doc);
     tabs = [...tabs, newTab];
     activeTabId = id;
@@ -288,6 +367,7 @@
 
   async function handleOpenSample() {
     try {
+      const { createSamplePdf } = await import('./lib/pdf/webOps');
       const bytes = await createSamplePdf();
       await openTabFromBytes('pdfcake-sample-guide.pdf', bytes);
     } catch {
@@ -499,6 +579,7 @@
     const redactions = activeTab.annotations.filter((a) => a.type === 'redact');
     if (redactions.length === 0) return;
     try {
+      const { applyPermanentRedaction } = await import('./lib/pdf/webOps');
       const redactedBytes = await applyPermanentRedaction(
         activeTab.bytes,
         redactions,
@@ -641,6 +722,9 @@
         break;
       case 'check-updates':
         updateOpen = true;
+        break;
+      case 'tour':
+        void handleStartTourManually();
         break;
       case 'forms':
         formsOpen = true;
@@ -845,6 +929,7 @@
     onSave={() => void handleSave(false)}
     onSaveAs={() => void handleSave(true)}
     onPrint={handlePrint}
+    onStartTour={() => void handleStartTourManually()}
   />
 
   <div class="flex min-h-0 flex-1 overflow-hidden">
@@ -1028,6 +1113,16 @@
   <UpdateModal
     open={updateOpen}
     onClose={() => (updateOpen = false)}
+  />
+
+  <LanguageSetupModal
+    open={languageSetupOpen}
+    onSelect={(choice) => void handleSelectInitialLanguage(choice)}
+  />
+
+  <WalkthroughOverlay
+    open={walkthroughOpen}
+    onFinish={handleFinishWalkthrough}
   />
 
   {#if passwordPrompt}

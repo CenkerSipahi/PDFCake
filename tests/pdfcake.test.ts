@@ -26,7 +26,13 @@ import {
   signPdfWithP12,
   verifyPdfSignatures,
 } from '../src/lib/pdf/pkcs7Sign';
-import { en, tr } from '../src/lib/i18n';
+import { en } from '../src/lib/locales/en';
+import { tr } from '../src/lib/locales/tr';
+import {
+  computeSafeRenderScale,
+  MAX_CANVAS_DIM,
+  MAX_CANVAS_PIXELS,
+} from '../src/lib/pdf/viewerEngine';
 import type { AnnotationItem } from '../src/lib/types';
 
 describe('ByteBudgetLruCache', () => {
@@ -362,5 +368,22 @@ describe('i18n EN/TR key parity', () => {
       expect(en[key].trim().length).toBeGreaterThan(0);
       expect(tr[key].trim().length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('computeSafeRenderScale', () => {
+  it('caps DPR and backing-store dimensions at high zoom to prevent black WebView2 canvases', () => {
+    const normal = computeSafeRenderScale(595, 842, 1.0, 2);
+    expect(normal).toBeCloseTo(1.5, 4);
+
+    const highZoom = computeSafeRenderScale(595, 842, 3.0, 2);
+    const w = 595 * highZoom;
+    const h = 842 * highZoom;
+    expect(Math.max(w, h)).toBeLessThanOrEqual(MAX_CANVAS_DIM + 0.5);
+    expect(w * h).toBeLessThanOrEqual(MAX_CANVAS_PIXELS + 1000);
+
+    const hugePage = computeSafeRenderScale(2400, 3200, 3.0, 2);
+    expect(Math.max(2400 * hugePage, 3200 * hugePage)).toBeLessThanOrEqual(MAX_CANVAS_DIM + 0.5);
+    expect(2400 * hugePage * (3200 * hugePage)).toBeLessThanOrEqual(MAX_CANVAS_PIXELS + 1000);
   });
 });

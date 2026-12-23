@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.3.1-1F242D.svg" alt="Version 0.3.1" />
+  <img src="https://img.shields.io/badge/Version-0.4.0-1F242D.svg" alt="Version 0.4.0" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -17,7 +17,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.3.0 walkthrough demo" width="840" />
+  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.4.0 animated walkthrough demo" width="840" />
 </p>
 
 ---
@@ -41,9 +41,30 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 
 - **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
 - **Native Rust Backend + Clean Web Abstraction:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`) run in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) preserves a clean `pdf-lib` fallback (`webOps.ts`) for in-memory edits and optional future web/PWA publishing.
-- **Bounded Canvas Memory:** Rendered PDF pages use visible-page virtualization (`±1` buffer) backed by byte-budgeted LRU caches (`96 MB` for the main viewport, `16 MB` for sidebar thumbnails) that actively release evicted `<canvas>` buffers.
+- **Ultra-Low-RAM 1-Pixel Virtualization & Sleeping Tabs:** Only pages and sidebar thumbnails with **at least 1 pixel visible** inside the viewport are rendered (`rootMargin: '0px'`, `threshold: 0`). Off-screen canvases and text layers are immediately evicted (`36 MB` main / `6 MB` thumbnail LRU budgets), inactive background tabs destroy their PDF.js proxies until refocused, and heavy modules (`pdf-lib`, `node-forge`, `tesseract.js`, and inactive locale packs) load lazily on demand.
+- **Selectable PDF Text & Black-Canvas Prevention:** Visible pages mount a synchronized PDF.js `TextLayer` (active in cursor mode) for smooth copy/paste, while GPU-safe canvas backing-store caps (`3072 px` / `8M px`, DPR cap `1.5`) and `alpha: true` contexts prevent black pages at high zoom (`250%–300%`).
+- **Single-Language Setup Across OS Installers:** Windows NSIS installers present a native **English / Türkçe** language selector and pass the chosen language to PDFCake on first launch (`hooks.nsh` → `install-lang.txt`). On macOS (`.dmg`) and Linux (`.AppImage`/`.deb`/`.rpm`) where packages have no native interactive wizard, a clean first-run language picker loads **only** the selected language pack into memory.
 - **Permissive Open-Source Stack:** MIT-licensed with **zero AGPL/GPL core dependencies**.
-- **Bilingual Interface:** Built-in English and Turkish (`EN` / `TR`) UI with full key parity.
+- **Bilingual Interface:** Built-in English and Turkish (`EN` / `TR`) lazy-loaded language packs with full key parity.
+
+---
+
+## First-Run Walkthrough & Workspace Guide
+
+On first launch (after selecting your language), PDFCake opens a built-in **6-step interactive spotlight tour** pointing directly to every part of the workspace. You can replay it anytime from **Menu → Guided tour** or the **Command Palette (`Ctrl+K`)**.
+
+<p align="center">
+  <img src="docs/assets/walkthrough.png" alt="PDFCake v0.4.0 first-run interactive walkthrough" width="760" />
+</p>
+
+| Step | Area | What You Can Do |
+| :---: | :--- | :--- |
+| **1** | **Titlebar & Integrated Tabs** | Switch between open PDFs inside the custom window bar, open the Menu, or return Home to recent files. |
+| **2** | **Action Ribbon** | Launch Edit Studio, Convert, Compare, Batch, X.509 Cert Sign, E-Sign, Protect, and Forms. |
+| **3** | **Sidebar (Thumbnails & Outline)** | Jump, rotate, extract, delete, or drag-reorder pages; only visible thumbnails occupy RAM. |
+| **4** | **Left Quick-Annotation Rail** | Switch between selectable text cursor, highlight, note, draw, text box, signature, and permanent redaction. |
+| **5** | **Right Utility Rail** | Toggle sidebar, switch to two-page book spread, jump to any page, rotate, fit width, or zoom (`Ctrl + Wheel`). |
+| **6** | **Command Palette (`Ctrl+K`)** | Run any action by keyboard or type `:page` (e.g. `:3`) to jump directly to a page. |
 
 ---
 

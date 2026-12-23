@@ -29,6 +29,7 @@
     Search,
     Shield,
     ShieldOff,
+    Sparkles,
     X,
   } from 'lucide-svelte';
   import { t } from '../i18n';
@@ -47,6 +48,7 @@
     | 'cert-sign'
     | 'book-view'
     | 'check-updates'
+    | 'tour'
     | 'forms'
     | 'signature'
     | 'protect'
@@ -104,6 +106,7 @@
     { id: 'cert-sign', label: $t.cmdCertSign, icon: Award },
     { id: 'book-view', label: $t.cmdBookView, requiresDoc: true, icon: BookOpen },
     { id: 'check-updates', label: $t.cmdCheckUpdates, icon: RefreshCw },
+    { id: 'tour', label: $t.cmdTour, icon: Sparkles },
     { id: 'forms', label: $t.cmdForms, requiresDoc: true, icon: ClipboardList },
     { id: 'signature', label: $t.cmdSignature, requiresDoc: true, icon: PenTool },
     { id: 'protect', label: $t.cmdProtect, requiresDoc: true, icon: Shield },

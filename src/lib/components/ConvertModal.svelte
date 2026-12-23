@@ -3,7 +3,6 @@
   import { t } from '../i18n';
   import { savePdfBytes, saveTextFile } from '../pdf/bridge';
   import { extractAllPagesText, type LoadedPdfDocument } from '../pdf/viewerEngine';
-  import { imagesToPdf, markdownToPdf } from '../pdf/webOps';
   import type { PdfTab } from '../types';
 
   interface Props {
@@ -62,6 +61,7 @@
     if (images.length === 0) return;
     busy = true;
     try {
+      const { imagesToPdf } = await import('../pdf/webOps');
       const out = await imagesToPdf(images.map((i) => ({ bytes: i.bytes, mimeType: i.mimeType })), pageSize, 24);
       const saved = await savePdfBytes(out, 'images-converted.pdf');
       if (saved) {
@@ -79,6 +79,7 @@
   async function buildFromMarkdown() {
     busy = true;
     try {
+      const { markdownToPdf } = await import('../pdf/webOps');
       const out = await markdownToPdf(mdContent, mdTitle);
       const name = `${mdTitle.replace(/\s+/g, '-').toLowerCase() || 'markdown'}.pdf`;
       const saved = await savePdfBytes(out, name);

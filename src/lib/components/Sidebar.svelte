@@ -41,12 +41,15 @@
   let scrollEl = $state<HTMLDivElement | null>(null);
   let visibleThumbPages = $state<number[]>([]);
 
-  // Strict 16 MB LRU budget for sidebar thumbnail canvases
-  const THUMB_BUDGET_BYTES = 16 * 1024 * 1024;
+  // Strict 6 MB LRU budget for sidebar thumbnail canvases (0px off-screen margin)
+  const THUMB_BUDGET_BYTES = 6 * 1024 * 1024;
+  const THUMB_SCALE = 0.16;
   const thumbCache = new ByteBudgetLruCache<HTMLCanvasElement>(
     THUMB_BUDGET_BYTES,
-    (_key, canvas) => {
+    (key, canvas) => {
       releaseCanvasMemory(canvas);
+      const match = /:thumb:(\d+):/.exec(key);
+      if (match) thumbRenderedSig.delete(Number(match[1]));
     },
   );
   const thumbCanvases = new Map<number, HTMLCanvasElement>();
@@ -92,35 +95,37 @@
   function computeVisibleThumbs() {
     if (!scrollEl || pageCount === 0) return;
     const containerRect = scrollEl.getBoundingClientRect();
-    const margin = 400;
     const next: number[] = [];
     for (const [pageNum, el] of thumbCards.entries()) {
       const r = el.getBoundingClientRect();
-      if (r.bottom >= containerRect.top - margin && r.top <= containerRect.bottom + margin) {
+      // Strict 1-pixel visibility: render the moment even 1px enters the viewport
+      if (r.bottom > containerRect.top && r.top < containerRect.bottom) {
         next.push(pageNum);
       }
     }
     if (next.length > 0) {
       visibleThumbPages = next.sort((a, b) => a - b);
+    } else if (thumbCards.size === 0 && pageCount > 0) {
+      visibleThumbPages = [1];
     }
   }
 
-  // Clear caches and eagerly queue initial pages when switching documents
+  // Clear caches and start with page 1 until cards are measured
   $effect(() => {
     void docKey;
     const count = pageCount;
     cancelAllThumbTasks();
     thumbCache.clear();
     thumbRenderedSig.clear();
-    const eagerCount = Math.min(count, 8);
-    visibleThumbPages = Array.from({ length: eagerCount }, (_, i) => i + 1);
+    visibleThumbPages = count > 0 ? [1] : [];
+    requestAnimationFrame(() => computeVisibleThumbs());
     return () => {
       cancelAllThumbTasks();
       thumbCache.clear();
     };
   });
 
-  // Attach IntersectionObserver cleanly once scrollEl is mounted
+  // Attach IntersectionObserver cleanly once scrollEl is mounted (0px margin, 0 threshold)
   $effect(() => {
     const root = scrollEl;
     if (!root || activePane !== 'thumbnails' || !pdfDoc) return;
@@ -128,7 +133,7 @@
       () => {
         computeVisibleThumbs();
       },
-      { root, rootMargin: '400px 0px' },
+      { root, rootMargin: '0px', threshold: 0 },
     );
     for (const el of thumbCards.values()) {
       observer.observe(el);
@@ -137,14 +142,35 @@
     return () => observer.disconnect();
   });
 
-  // Paint all visible/eager thumbnails reliably
+  // Paint STRICTLY visible thumbnails & immediately release off-screen canvases
   $effect(() => {
     const doc = pdfDoc;
     const pane = activePane;
     const key = docKey;
     const targets = [...visibleThumbPages];
+    const targetSet = new Set(targets);
     const rots = rotationByPage;
     if (!doc || pane !== 'thumbnails' || !open) return;
+
+    // Immediately evict off-screen thumbnail canvases
+    for (const [pageNum, canvas] of thumbCanvases.entries()) {
+      if (!targetSet.has(pageNum)) {
+        const prev = thumbTasks.get(pageNum);
+        if (prev) {
+          try { prev.cancel(); } catch { /* ignore */ }
+          thumbTasks.delete(pageNum);
+        }
+        thumbGen.set(pageNum, (thumbGen.get(pageNum) ?? 0) + 1);
+        const rot = rots[pageNum] ?? 0;
+        const cacheKey = `${key}:thumb:${pageNum}:${rot}`;
+        if (thumbCache.has(cacheKey)) {
+          thumbCache.delete(cacheKey);
+        } else {
+          releaseCanvasMemory(canvas);
+        }
+        thumbRenderedSig.delete(pageNum);
+      }
+    }
 
     for (const pageNum of targets) {
       const node = thumbCanvases.get(pageNum);
@@ -166,7 +192,7 @@
       const gen = (thumbGen.get(pageNum) ?? 0) + 1;
       thumbGen.set(pageNum, gen);
 
-      void renderPageToCanvas(doc, pageNum, node, 0.24, rot, (task) => {
+      void renderPageToCanvas(doc, pageNum, node, THUMB_SCALE, rot, (task) => {
         if (thumbGen.get(pageNum) !== gen) {
           try { task.cancel(); } catch { /* ignore */ }
           return;
@@ -236,6 +262,7 @@
 
 {#if open}
   <aside
+    data-tour="sidebar"
     class="flex h-full w-[240px] shrink-0 flex-col border-r border-line bg-surface select-none"
     aria-label="Document navigation"
   >

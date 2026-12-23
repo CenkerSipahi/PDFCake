@@ -993,6 +993,40 @@ pub fn get_startup_files() -> Vec<String> {
         .collect()
 }
 
+fn parse_lang_code(raw: &str) -> Option<String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "tr" | "tr-tr" | "turkish" => Some("tr".to_string()),
+        "en" | "en-us" | "en-gb" | "english" => Some("en".to_string()),
+        _ => None,
+    }
+}
+
+fn app_config_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("com.cenkersipahi.pdfcake"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME")
+            .map(|p| PathBuf::from(p).join("Library/Application Support/com.cenkersipahi.pdfcake"))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")))
+            .map(|p| p.join("com.cenkersipahi.pdfcake"))
+    }
+}
+
+#[tauri::command]
+pub fn get_initial_language() -> Option<String> {
+    let dir = app_config_dir()?;
+    let content = fs::read_to_string(dir.join("install-lang.txt")).ok()?;
+    parse_lang_code(&content)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1340,5 +1374,16 @@ mod tests {
         assert!(!is_newer_semver("0.3.0", "v0.3.0"));
         assert!(!is_newer_semver("0.3.0", "v0.2.9"));
         assert!(!is_newer_semver("0.3.0", "invalid"));
+    }
+
+    #[test]
+    fn parses_installer_language_codes() {
+        assert_eq!(parse_lang_code("tr"), Some("tr".to_string()));
+        assert_eq!(parse_lang_code("TR-TR\n"), Some("tr".to_string()));
+        assert_eq!(parse_lang_code("Turkish"), Some("tr".to_string()));
+        assert_eq!(parse_lang_code("en"), Some("en".to_string()));
+        assert_eq!(parse_lang_code("English "), Some("en".to_string()));
+        assert_eq!(parse_lang_code("fr"), None);
+        assert_eq!(parse_lang_code(""), None);
     }
 }

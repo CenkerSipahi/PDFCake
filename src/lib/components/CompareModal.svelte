@@ -3,7 +3,6 @@
   import { t } from '../i18n';
   import { openPdfFiles } from '../pdf/bridge';
   import { extractAllPagesText, loadPdfDocument, type LoadedPdfDocument } from '../pdf/viewerEngine';
-  import { computeLineDiff } from '../pdf/webOps';
   import type { PageDiffResult, PdfTab } from '../types';
 
   interface Props {
@@ -60,6 +59,7 @@
         extractAllPagesText(otherDoc),
       ]);
       void otherDoc.destroy();
+      const { computeLineDiff } = await import('../pdf/webOps');
       const maxPages = Math.max(pagesA.length, pagesB.length);
       const out: PageDiffResult[] = [];
       for (let i = 0; i < maxPages; i++) {

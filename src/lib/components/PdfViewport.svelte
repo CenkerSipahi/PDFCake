@@ -30,6 +30,7 @@
   import { ByteBudgetLruCache, releaseCanvasMemory } from '../pdf/lruCache';
   import {
     getPageDimensions,
+    renderPageTextLayer,
     renderPageToCanvas,
     searchPdfText,
     type LoadedPdfDocument,
@@ -159,24 +160,28 @@
   let searching = $state(false);
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Virtualization state: visible pages ±1 buffer
-  let visiblePages = $state<number[]>([1, 2]);
+  // Strict 1-pixel visibility virtualization (zero off-screen buffer)
+  let visiblePages = $state<number[]>([1]);
   let defaultPageSize = $state<{ width: number; height: number }>({ width: 595, height: 842 });
   let pageSizeMap = $state<Record<number, { width: number; height: number }>>({});
   const pageElements = new Map<number, HTMLDivElement>();
   const canvasElements = new Map<number, HTMLCanvasElement>();
+  const textLayerElements = new Map<number, HTMLDivElement>();
 
-  // Strict 96 MB LRU cache for rendered main viewport canvases
-  const PAGE_CACHE_BUDGET = 96 * 1024 * 1024;
+  // Tight 36 MB LRU cache for rendered main viewport canvases
+  const PAGE_CACHE_BUDGET = 36 * 1024 * 1024;
   const pageCache = new ByteBudgetLruCache<HTMLCanvasElement>(
     PAGE_CACHE_BUDGET,
-    (_key, canvas) => {
+    (key, canvas) => {
       releaseCanvasMemory(canvas);
+      renderedSignature.delete(key);
     },
   );
   const renderedSignature = new Map<string, string>();
+  const textRenderedSignature = new Map<string, string>();
   const renderGeneration = new Map<number, number>();
   const activeRenderTasks = new Map<number, { cancel: () => void }>();
+  let scrollRafId = 0;
 
   // Annotation drafting state
   let highlightDraft = $state<{
@@ -214,17 +219,63 @@
     }
   });
 
+  function recomputeVisiblePages() {
+    if (!scrollEl || !activeTab) return;
+    const cr = scrollEl.getBoundingClientRect();
+    const next: number[] = [];
+    let bestPage: number | null = null;
+    let bestOverlap = 0;
+
+    for (const [pageNum, el] of pageElements.entries()) {
+      const r = el.getBoundingClientRect();
+      const overlapX = Math.min(r.right, cr.right) - Math.max(r.left, cr.left);
+      const overlapY = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top);
+      if (overlapX > 0 && overlapY > 0) {
+        next.push(pageNum);
+        const area = overlapX * overlapY;
+        if (area > bestOverlap) {
+          bestOverlap = area;
+          bestPage = pageNum;
+        }
+      }
+    }
+
+    next.sort((a, b) => a - b);
+    if (next.length > 0) {
+      const changed =
+        next.length !== visiblePages.length || next.some((p, i) => p !== visiblePages[i]);
+      if (changed) visiblePages = next;
+      if (bestPage !== null && bestPage !== activeTab.currentPage) {
+        onCurrentPageChange(bestPage);
+      }
+    } else if (activeTab.pageCount > 0 && visiblePages.length === 0) {
+      visiblePages = [Math.min(Math.max(1, activeTab.currentPage), activeTab.pageCount)];
+    }
+  }
+
+  function scheduleRecomputeVisible() {
+    if (scrollRafId) return;
+    scrollRafId = requestAnimationFrame(() => {
+      scrollRafId = 0;
+      recomputeVisiblePages();
+    });
+  }
+
   // Reset caches & measure default page dimensions when active document changes
   $effect(() => {
     const doc = pdfDoc;
     const tabId = activeTab?.id ?? '';
     pageCache.clear();
     renderedSignature.clear();
+    textRenderedSignature.clear();
     for (const task of activeRenderTasks.values()) {
       try { task.cancel(); } catch { /* ignore */ }
     }
     activeRenderTasks.clear();
-    visiblePages = [1, 2];
+    for (const el of textLayerElements.values()) {
+      el.innerHTML = '';
+    }
+    visiblePages = [1];
     searchMatches = [];
     searchIndex = 0;
     inlineDraft = null;
@@ -234,16 +285,30 @@
     if (doc && tabId) {
       void getPageDimensions(doc, 1).then((dims) => {
         defaultPageSize = dims;
+        scheduleRecomputeVisible();
       });
     }
 
     return () => {
+      if (scrollRafId) {
+        cancelAnimationFrame(scrollRafId);
+        scrollRafId = 0;
+      }
       pageCache.clear();
       renderedSignature.clear();
+      textRenderedSignature.clear();
     };
   });
 
-  // Re-render visible pages + ±1 buffer whenever zoom, rotations, or visible set change
+  // Recompute visible pages whenever zoom or book view changes (zero layout drift)
+  $effect(() => {
+    void activeTab?.zoom;
+    void bookView;
+    void activeTab?.pageCount;
+    scheduleRecomputeVisible();
+  });
+
+  // Render STRICTLY visible pages (>=1 pixel inside scroll viewport) & immediately evict off-screen pages
   $effect(() => {
     const doc = pdfDoc;
     const tab = activeTab;
@@ -251,21 +316,17 @@
 
     const zoom = tab.zoom;
     const rotations = tab.rotationByPage;
-    const targetSet = new Set<number>();
+    const targetSet = new Set<number>(visiblePages.filter((p) => p >= 1 && p <= tab.pageCount));
 
-    const radius = bookView ? 2 : 1;
-    for (const p of visiblePages) {
-      for (let d = -radius; d <= radius; d++) {
-        const candidate = p + d;
-        if (candidate >= 1 && candidate <= tab.pageCount) {
-          targetSet.add(candidate);
-        }
-      }
-    }
-
-    // Evict canvases outside visible ±1 window to keep RAM bounded
+    // Evict canvases & text layers outside visible viewport to keep RAM minimal
     for (const [pageNum, canvas] of canvasElements.entries()) {
       if (!targetSet.has(pageNum)) {
+        const prevTask = activeRenderTasks.get(pageNum);
+        if (prevTask) {
+          try { prevTask.cancel(); } catch { /* ignore */ }
+          activeRenderTasks.delete(pageNum);
+        }
+        renderGeneration.set(pageNum, (renderGeneration.get(pageNum) ?? 0) + 1);
         const cacheKey = `${tab.id}:p:${pageNum}`;
         if (pageCache.has(cacheKey)) {
           pageCache.delete(cacheKey);
@@ -273,6 +334,9 @@
           releaseCanvasMemory(canvas);
         }
         renderedSignature.delete(cacheKey);
+        const textEl = textLayerElements.get(pageNum);
+        if (textEl) textEl.innerHTML = '';
+        textRenderedSignature.delete(cacheKey);
       }
     }
 
@@ -282,7 +346,11 @@
       const rotation = rotations[pageNum] ?? 0;
       const cacheKey = `${tab.id}:p:${pageNum}`;
       const sig = `${zoom.toFixed(2)}:${rotation}`;
-      if (renderedSignature.get(cacheKey) === sig && canvas.width > 0) {
+      const needsCanvas = renderedSignature.get(cacheKey) !== sig || canvas.width === 0;
+      const textEl = textLayerElements.get(pageNum);
+      const needsText = Boolean(textEl) && textRenderedSignature.get(cacheKey) !== sig;
+
+      if (!needsCanvas && !needsText) {
         pageCache.get(cacheKey);
         continue;
       }
@@ -296,31 +364,44 @@
       const gen = (renderGeneration.get(pageNum) ?? 0) + 1;
       renderGeneration.set(pageNum, gen);
 
-      void renderPageToCanvas(doc, pageNum, canvas, zoom, rotation, (task) => {
-        if (renderGeneration.get(pageNum) !== gen) {
-          try { task.cancel(); } catch { /* ignore */ }
-          return;
-        }
-        activeRenderTasks.set(pageNum, task);
-      })
-        .then((res) => {
-          if (renderGeneration.get(pageNum) !== gen) return;
-          activeRenderTasks.delete(pageNum);
-          pageCache.set(cacheKey, canvas, res.byteEstimate);
-          renderedSignature.set(cacheKey, sig);
-          pageSizeMap = {
-            ...pageSizeMap,
-            [pageNum]: {
-              width: Math.round(res.width / zoom),
-              height: Math.round(res.height / zoom),
-            },
-          };
-        })
-        .catch(() => {
-          if (renderGeneration.get(pageNum) === gen) {
-            activeRenderTasks.delete(pageNum);
+      if (needsCanvas) {
+        void renderPageToCanvas(doc, pageNum, canvas, zoom, rotation, (task) => {
+          if (renderGeneration.get(pageNum) !== gen) {
+            try { task.cancel(); } catch { /* ignore */ }
+            return;
           }
-        });
+          activeRenderTasks.set(pageNum, task);
+        })
+          .then((res) => {
+            if (renderGeneration.get(pageNum) !== gen) return;
+            activeRenderTasks.delete(pageNum);
+            pageCache.set(cacheKey, canvas, res.byteEstimate);
+            renderedSignature.set(cacheKey, sig);
+            pageSizeMap = {
+              ...pageSizeMap,
+              [pageNum]: {
+                width: Math.round(res.width / zoom),
+                height: Math.round(res.height / zoom),
+              },
+            };
+          })
+          .catch(() => {
+            if (renderGeneration.get(pageNum) === gen) {
+              activeRenderTasks.delete(pageNum);
+            }
+          });
+      }
+
+      if (needsText && textEl) {
+        void renderPageTextLayer(doc, pageNum, textEl, zoom, rotation)
+          .then(() => {
+            if (renderGeneration.get(pageNum) !== gen) return;
+            textRenderedSignature.set(cacheKey, sig);
+          })
+          .catch(() => {
+            // Ignore cancelled or text-less page text layer errors
+          });
+      }
     }
   });
 
@@ -353,34 +434,13 @@
     pageElements.set(pageNum, node);
 
     const observer = new IntersectionObserver(
-      (entries) => {
-        const current = new Set(visiblePages);
-        let bestRatio = 0;
-        let bestPage: number | null = null;
-
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            current.add(pageNum);
-            if (entry.intersectionRatio > bestRatio) {
-              bestRatio = entry.intersectionRatio;
-              bestPage = pageNum;
-            }
-          } else {
-            current.delete(pageNum);
-          }
-        }
-
-        if (current.size > 0) {
-          visiblePages = Array.from(current).sort((a, b) => a - b);
-        }
-        if (bestPage !== null && activeTab && bestPage !== activeTab.currentPage) {
-          onCurrentPageChange(bestPage);
-        }
+      () => {
+        scheduleRecomputeVisible();
       },
       {
         root: scrollEl ?? undefined,
-        rootMargin: '120px 0px',
-        threshold: [0, 0.25, 0.6],
+        rootMargin: '0px',
+        threshold: 0,
       },
     );
 
@@ -400,6 +460,16 @@
       destroy() {
         releaseCanvasMemory(node);
         canvasElements.delete(pageNum);
+      },
+    };
+  }
+
+  function registerTextLayer(node: HTMLDivElement, pageNum: number) {
+    textLayerElements.set(pageNum, node);
+    return {
+      destroy() {
+        node.innerHTML = '';
+        textLayerElements.delete(pageNum);
       },
     };
   }
@@ -770,6 +840,7 @@
 
     <!-- Acrobat-style Floating Left Vertical Quick-Tools Rail -->
     <div
+      data-tour="left-rail"
       class="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-xl border border-line bg-surface/95 p-1.5 shadow-popover backdrop-blur-sm"
       role="toolbar"
       aria-label="Annotation tools"
@@ -828,6 +899,7 @@
 
     <!-- Acrobat-style Right Slim Utility Rail -->
     <div
+      data-tour="right-rail"
       class="absolute bottom-3 right-3 top-3 z-20 flex w-10 flex-col items-center justify-between rounded-xl border border-line bg-surface/95 py-2 shadow-popover backdrop-blur-sm"
       aria-label="Document utilities"
     >
@@ -1018,7 +1090,11 @@
     {/if}
 
     <!-- Virtualized scrollable page canvas -->
-    <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-auto px-16 py-6">
+    <div
+      bind:this={scrollEl}
+      onscroll={scheduleRecomputeVisible}
+      class="min-h-0 flex-1 overflow-auto px-16 py-6"
+    >
       <div
         class={bookView
           ? 'mx-auto grid w-max min-w-full items-start justify-center gap-6'
@@ -1042,9 +1118,17 @@
               class={`block h-full w-full bg-white ${filterClass}`}
             ></canvas>
 
+            <!-- Selectable PDF.js TextLayer (active in cursor mode) -->
+            <div
+              use:registerTextLayer={pageNum}
+              class="pdfcake-text-layer"
+              class:pointer-events-auto={activeTool === 'cursor'}
+              class:pointer-events-none={activeTool !== 'cursor'}
+            ></div>
+
             <!-- Annotation overlay -->
             <div
-              class="absolute inset-0 select-none"
+              class="absolute inset-0 z-10 select-none"
               class:pointer-events-none={activeTool === 'cursor'}
               class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature'}
               class:cursor-text={activeTool === 'text'}

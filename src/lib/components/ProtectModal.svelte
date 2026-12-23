@@ -3,7 +3,6 @@
   import { t } from '../i18n';
   import { decryptPdf, encryptPdf, isTauri, runPageOcr } from '../pdf/bridge';
   import { renderPageToPngBytes, type LoadedPdfDocument } from '../pdf/viewerEngine';
-  import { embedOcrTextLayer } from '../pdf/webOps';
   import type { PdfTab } from '../types';
 
   export type ProtectTab = 'encrypt' | 'redact' | 'ocr';
@@ -157,6 +156,7 @@
     if (!activeTab || !ocrText.trim()) return;
     working = true;
     try {
+      const { embedOcrTextLayer } = await import('../pdf/webOps');
       const next = await embedOcrTextLayer(activeTab.bytes, ocrPage, ocrText);
       onBytesUpdated(activeTab.id, next);
       onStatus($t.statusOcrEmbedded, false);

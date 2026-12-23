@@ -1,6 +1,6 @@
 [package]
 name = "pdfcake"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 description = "Lightweight, open-source cross-platform PDF desktop studio"

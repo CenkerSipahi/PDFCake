@@ -7,15 +7,6 @@ import type {
   PdfMetadata,
   UpdateInfo,
 } from '../types';
-import {
-  compressPdfBytes,
-  extractPdfPages,
-  mergePdfBytes,
-  readPdfMetadata,
-  savePdfWithAnnotations,
-  stripPdfMetadata,
-  transformPdfPages,
-} from './webOps';
 
 export interface OpenedPdfFile {
   name: string;
@@ -188,6 +179,7 @@ export async function mergePdfs(
     const result = await readFile(outputPath);
     return new Uint8Array(result);
   }
+  const { mergePdfBytes } = await import('./webOps');
   return mergePdfBytes(sources.map((s) => s.bytes));
 }
 
@@ -209,6 +201,7 @@ export async function splitPdf(
     const result = await readFile(outputPath);
     return new Uint8Array(result);
   }
+  const { extractPdfPages } = await import('./webOps');
   return extractPdfPages(source.bytes, pages1Based);
 }
 
@@ -230,6 +223,7 @@ export async function transformPages(
     const result = await readFile(outputPath);
     return new Uint8Array(result);
   }
+  const { transformPdfPages } = await import('./webOps');
   return transformPdfPages(source.bytes, plan);
 }
 
@@ -251,6 +245,7 @@ export async function getMetadata(
       pageCount: result.pageCount ?? 0,
     };
   }
+  const { readPdfMetadata } = await import('./webOps');
   return readPdfMetadata(source.bytes);
 }
 
@@ -270,6 +265,7 @@ export async function stripMetadata(
     const result = await readFile(outputPath);
     return new Uint8Array(result);
   }
+  const { stripPdfMetadata } = await import('./webOps');
   return stripPdfMetadata(source.bytes);
 }
 
@@ -277,6 +273,7 @@ export async function applyAnnotations(
   bytes: Uint8Array,
   annotations: AnnotationItem[],
 ): Promise<Uint8Array> {
+  const { savePdfWithAnnotations } = await import('./webOps');
   return savePdfWithAnnotations(bytes, annotations);
 }
 
@@ -298,6 +295,7 @@ export async function compressPdf(
     const out = await readFile(outputPath);
     return { bytes: new Uint8Array(out), result };
   }
+  const { compressPdfBytes } = await import('./webOps');
   return compressPdfBytes(source.bytes, profile);
 }
 
@@ -375,8 +373,8 @@ export async function runPageOcr(
 
 export async function checkForUpdates(): Promise<UpdateInfo> {
   const fallback: UpdateInfo = {
-    currentVersion: '0.3.0',
-    latestVersion: '0.3.0',
+    currentVersion: '0.4.0',
+    latestVersion: '0.4.0',
     hasUpdate: false,
     releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
     releaseNotes: '',
@@ -389,11 +387,11 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const res = await fetch('https://api.github.com/repos/CenkerSipahi/PDFCake/releases/latest');
     if (!res.ok) return { ...fallback, releaseNotes: `GitHub returned HTTP ${res.status}.` };
     const data = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
-    const latest = (data.tag_name ?? '0.3.0').replace(/^[vV]/, '');
+    const latest = (data.tag_name ?? '0.4.0').replace(/^[vV]/, '');
     return {
-      currentVersion: '0.3.0',
+      currentVersion: '0.4.0',
       latestVersion: latest,
-      hasUpdate: latest !== '0.3.0' && latest.localeCompare('0.3.0', undefined, { numeric: true }) > 0,
+      hasUpdate: latest !== '0.4.0' && latest.localeCompare('0.4.0', undefined, { numeric: true }) > 0,
       releaseUrl: data.html_url ?? fallback.releaseUrl,
       releaseNotes: (data.body ?? '').slice(0, 800),
     };
@@ -437,5 +435,16 @@ export async function getStartupFiles(): Promise<string[]> {
     return await invoke<string[]>('get_startup_files');
   } catch {
     return [];
+  }
+}
+
+export async function getInitialLanguage(): Promise<'en' | 'tr' | null> {
+  if (!isTauri()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const lang = await invoke<string | null>('get_initial_language');
+    return lang === 'tr' || lang === 'en' ? lang : null;
+  } catch {
+    return null;
   }
 }
