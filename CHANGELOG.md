@@ -17,6 +17,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.1] - 2026-12-24
+
+### Added
+
+- **Single-Instance IPC & Reliable Disk Loading (`tauri-plugin-single-instance`, `read_pdf_file`):** Fixed Recent Files, Restore Last Session, and Windows "Open With" so secondary launches open `.pdf` files in a **new tab** inside the existing running window.
+- **Discord Dark Mode & 4 Customizable Color Palettes (`theme.ts`):** Added Discord-inspired dark surfaces (`#323339`, `#36373e`, `#414248`, `#4C4E57`) and 4 selectable palettes (*Crimson Mint* default, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*) in Settings → Customization.
+- **Wide Split-Sidebar Settings & Copyright:** Rebuilt Settings as a 5-section split modal (*General*, *Customization*, *Language packs*, *Shortcuts*, *Updates & Changelog*) with `© 2026 Cenker Sipahi · PDFCake` footer.
+- **Edge-Style Highlight Popup (3 Labeled Modes) & Freehand Pen Popup:** Color swatches, thickness sliders, and labeled Highlight modes (*Text select* / *Free crop* / *Highlight pen*) plus draggable/movable annotations in cursor mode.
+- **Word-Style Edit Sub-Ribbon & Interactive Watermark:** Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), font size, bold, color picker, quick text/note insertion, and draggable/resizable text or image watermark overlay with Confirm/Cancel.
+- **Search Match List, Gapless Mode & Vertical Zoom Slider:** Separated `Ctrl+F` (Find Text with clickable match list + page ring highlight) from `Ctrl+T` (Find Tools), added Gapless (Comic) reading toggle, draggable vertical Zoom slider (`50%–200%` + manual override), and `ArrowLeft`/`ArrowRight` single-page navigation.
+- **Custom NSIS Artwork & SmartScreen Prep:** Wired `src-tauri/nsis/sidebar.bmp` and `header.bmp` in `tauri.conf.json` and added optional Authenticode signing support (`CODESIGN_PFX_BASE64`) in `.github/workflows/release.yml`.
+
+### Changed
+
+- **Home Screen Startup & First-PDF Walkthrough:** App launches on Home Screen (stacked `logo-mark.svg` + wordmark, thumbnail recent cards with full paths, Action Ribbon hidden until a PDF opens) and triggers the walkthrough only when the first PDF is opened, with a single crisp accent border.
+- **Docked Non-Overlapping Rails & Render Clarity:** Converted left and right rails to docked flex columns (never overlapping pages on Fit Width), renamed sidebar tab to **Preview / Önizleme**, moved `Ctrl+B` left, raised `MAX_VIEWPORT_DPR` to `2.0` / `MAX_CANVAS_DIM` to `4096` with offscreen double-buffering and `300ms` eviction debounce.
+- **README & Locale Sync:** Added the humorous *PDFCake* name Q&A and SmartScreen/SignPath note to `README.md`, and synced `locales/{en,tr}.json` (`384` keys each).
+
+---
+
 ## [0.5.0] — More Native Rust Ops, Web Edition Archive, Settings Language Packs, Open With & Sharp Desktop UI
 
 ### Added
