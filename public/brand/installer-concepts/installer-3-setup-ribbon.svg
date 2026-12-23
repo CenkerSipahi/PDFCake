@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PDFCake Installer Concept 3 - Setup Ribbon">
+  <!-- Subtle crisp rounded square app-installer tile -->
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="#323339" stroke="#4C4E57" stroke-width="1.5"/>
+  <!-- PDFCake sheet centered slightly upward -->
+  <g transform="translate(8, 3) scale(0.75)">
+    <path d="M 15 4 L 40 4 L 54 18 L 54 55 Q 54 60 49 60 L 15 60 Q 10 60 10 55 L 10 9 Q 10 4 15 4 Z" fill="#D95D39"/>
+    <path d="M 40 4 L 54 18 L 45 18 Q 40 18 40 13 Z" fill="#F4A582"/>
+    <g transform="translate(13.5, 11.5) scale(0.56)">
+      <path d="M 10.2 24.4 L 43.8 10.4 Q 46.2 9.4 48.0 11.4 Q 52.8 16.8 54.8 23.6 Q 55.2 25.0 53.6 25.0 L 10.4 25.0 Q 8.8 25.0 10.2 24.4 Z" fill="#FAF7F2"/>
+      <rect x="9" y="25" width="46" height="7" rx="1.2" fill="#F48C66"/>
+      <rect x="9" y="32" width="46" height="4" fill="#FAF7F2"/>
+      <rect x="9" y="36" width="46" height="7" rx="1.2" fill="#F0A202"/>
+      <rect x="9" y="43" width="46" height="3.8" fill="#FAF7F2"/>
+    </g>
+    <rect x="10" y="39" width="44" height="16" fill="#C24D2C" opacity="0.35"/>
+    <text x="32" y="53" text-anchor="middle" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="800" letter-spacing="0.4" fill="#FFFFFF">PDF</text>
+  </g>
+  <!-- Bottom installer progress bar + crisp setup arrow -->
+  <rect x="12" y="51.5" width="31" height="4.5" rx="2.2" fill="#414248"/>
+  <rect x="12" y="51.5" width="22" height="4.5" rx="2.2" fill="#439775"/>
+  <path d="M 49.5 47.5 L 49.5 54.5 M 46.5 51.8 L 49.5 54.8 L 52.5 51.8" fill="none" stroke="#E9FFF9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

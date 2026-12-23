@@ -1215,7 +1215,6 @@
     onSelectTab={handleSelectTab}
     onCloseTab={handleCloseTab}
     onOpenFiles={handleOpenFiles}
-    onOpenSample={handleOpenSample}
     onOpenTools={openTools}
     onOpenEditStudio={() => (editStudioOpen = true)}
     onOpenConvert={() => (convertOpen = true)}
@@ -1287,7 +1286,6 @@
         if (activeTab) void handleRotatePage(activeTab.currentPage);
       }}
       onOpenFiles={handleOpenFiles}
-      onOpenSample={handleOpenSample}
       onOpenRecent={handleOpenRecent}
       onClearRecents={() => {
         clearRecentFiles();

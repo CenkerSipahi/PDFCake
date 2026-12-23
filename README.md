@@ -45,9 +45,27 @@
 
 ## Why PDFCake?
 
-> **"UHHH WHY THE NAME IS PDFCAKE? IT DOESN'T MAKE SENSE UHHH"**
->
-> Picture the **whole cake** as your computer's RAM. Bloated PDF apps try to swallow the entire thing — **PDFCake** only takes a tiny slice, *hence the logo is a piece of cake :)*
+<table>
+  <tr>
+    <td width="150" align="center">
+      <img src="docs/assets/erm-actually-cat.jpg" alt="Erm Ackshuallay cat" width="132" />
+    </td>
+    <td>
+      <strong>"UHHH WHY THE NAME IS PDFCAKE? IT DOESN'T MAKE SENSE UHHH"</strong><br /><br />
+      Picture the <strong>whole cake</strong> as your computer's RAM. Bloated PDF apps try to swallow the entire thing — <strong>PDFCake</strong> only takes a tiny slice, <em>hence the logo is a piece of cake :)</em>
+    </td>
+  </tr>
+</table>
+
+### Real Idle RAM Comparison (Windows Task Manager)
+
+<p align="center">
+  <img src="docs/assets/ram-idle-comparison.svg" alt="Idle RAM Comparison: PDFCake 148.8 MB vs Adobe Acrobat 639.1 MB" width="760" />
+</p>
+
+| PDFCake Idle (`148.8 MB` · 7 processes) | Adobe Acrobat Idle (`639.1 MB` · 15 processes) |
+| :---: | :---: |
+| ![PDFCake idle RAM usage 148.8 MB in Windows Task Manager](docs/assets/ram-pdfcake-idle.png) | ![Adobe Acrobat idle RAM usage 639.1 MB in Windows Task Manager](docs/assets/ram-acrobat-idle.png) |
 
 PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed around calm typography, low-noise tools, and strict local privacy:
 

@@ -164,7 +164,7 @@ export const en = {
   applyRedactionsNow: 'Apply redactions',
   // Home & Recents
   recentFiles: 'Recent files',
-  noRecentFiles: 'No recent files yet. Open a PDF or launch the sample guide.',
+  noRecentFiles: 'No recent files yet. Open or drop a PDF to get started.',
   clearRecents: 'Clear history',
   restoreSession: 'Restore last session',
   quickActions: 'Quick actions',
@@ -410,6 +410,7 @@ export const en = {
   annotationHintErase: 'Left-click any highlight, note, drawing, text, or signature to remove only that element.',
   updateDownloadInstall: 'Download & update',
   updateDownloading: 'Downloading installer...',
+  homeDropzoneTitle: 'Drop PDF files here, or click to browse',
 } as const;
 
 export type TranslationKey = keyof typeof en;

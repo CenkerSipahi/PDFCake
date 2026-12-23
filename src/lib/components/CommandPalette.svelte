@@ -9,7 +9,6 @@
     FileArchive,
     FileCode2,
     FileEdit,
-    FilePlus2,
     FolderOpen,
     GitCompare,
     Home,
@@ -93,7 +92,6 @@
 
   const allCommands = $derived<PaletteItem[]>([
     { id: 'open', label: $t.cmdOpen, shortcut: 'Ctrl+O', icon: FolderOpen },
-    { id: 'open-sample', label: $t.cmdOpenSample, icon: FilePlus2 },
     { id: 'home', label: $t.cmdHome, icon: Home },
     { id: 'save', label: $t.cmdSave, shortcut: 'Ctrl+S', requiresDoc: true, icon: Save },
     { id: 'save-as', label: $t.cmdSaveAs, requiresDoc: true, icon: Save },

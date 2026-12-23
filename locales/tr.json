@@ -153,7 +153,7 @@
   "applyRedactionsBanner": "sansür kutusu bekliyor — altındaki içeriği kalıcı olarak silmek için uygulayın.",
   "applyRedactionsNow": "Sansürleri uygula",
   "recentFiles": "Son açılan dosyalar",
-  "noRecentFiles": "Henüz son açılan dosya yok. Bir PDF açın veya örnek rehberi başlatın.",
+  "noRecentFiles": "Henüz son açılan dosya yok. Başlamak için bir PDF açın veya sürükleyip bırakın.",
   "clearRecents": "Geçmişi temizle",
   "restoreSession": "Son oturumu geri yükle",
   "quickActions": "Hızlı işlemler",
@@ -391,5 +391,6 @@
   "toolErase": "Öğe silgi",
   "annotationHintErase": "Yalnızca o öğeyi silmek için herhangi bir vurgu, not, çizim, metin veya imzaya sol tıklayın.",
   "updateDownloadInstall": "İndir ve güncelle",
-  "updateDownloading": "Kurulum indiriliyor..."
+  "updateDownloading": "Kurulum indiriliyor...",
+  "homeDropzoneTitle": "PDF dosyalarını buraya sürükleyip bırakın veya seçmek için tıklayın"
 }

@@ -74,7 +74,7 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Configure Windows Authenticode signing (optional)
+      - name: Configure Windows Authenticode signing (optional PFX)
         if: matrix.os == 'windows-latest'
         shell: pwsh
         env:
@@ -88,20 +88,17 @@ jobs:
               Where-Object { $_.FullName -match 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
             if ($signtool) {
               "TAURI_SIGN_CMD=$signtool" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-              Write-Host "Windows Authenticode signing certificate configured."
-              $conf = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
-              $conf.bundle.windows | Add-Member -NotePropertyName certificateThumbprint -NotePropertyValue $null -Force
-              $conf.bundle.windows | Add-Member -NotePropertyName digestAlgorithm -NotePropertyValue "sha256" -Force
-              $conf.bundle.windows | Add-Member -NotePropertyName timestampUrl -NotePropertyValue "http://timestamp.digicert.com" -Force
-              $conf | ConvertTo-Json -Depth 10 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
               $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $env:PFX_PASS)
               Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:PFX_PASS -AsPlainText -Force) | Out-Null
               $conf = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
-              $conf.bundle.windows.certificateThumbprint = $cert.Thumbprint
+              $conf.bundle.windows | Add-Member -NotePropertyName certificateThumbprint -NotePropertyValue $cert.Thumbprint -Force
+              $conf.bundle.windows | Add-Member -NotePropertyName digestAlgorithm -NotePropertyValue "sha256" -Force
+              $conf.bundle.windows | Add-Member -NotePropertyName timestampUrl -NotePropertyValue "http://timestamp.digicert.com" -Force
               $conf | ConvertTo-Json -Depth 10 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
+              Write-Host "Windows Authenticode PFX signing certificate configured."
             }
           } else {
-            Write-Host "No CODESIGN_PFX_BASE64 / CODESIGN_PASSWORD secret configured — building unsigned release (enroll in SignPath Foundation for free GPLv3 OSS signing)."
+            Write-Host "No CODESIGN_PFX_BASE64 / CODESIGN_PASSWORD secret configured."
           }
 
       - name: Build and publish Tauri release
@@ -114,3 +111,42 @@ jobs:
           releaseBody: ${{ steps.changelog.outputs.notes }}
           releaseDraft: false
           prerelease: false
+
+      - name: Upload unsigned Windows installers for SignPath.io (if configured)
+        if: matrix.os == 'windows-latest' && env.SIGNPATH_ENABLED == 'true'
+        env:
+          SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned-installers
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          retention-days: 7
+
+      - name: Submit Windows signing request to SignPath.io Foundation
+        if: matrix.os == 'windows-latest' && env.SIGNPATH_ENABLED == 'true'
+        env:
+          SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-name: windows-unsigned-installers
+          wait-for-completion: true
+          output-artifact-directory: signed-windows-installers
+
+      - name: Upload signed Windows installers to GitHub Release
+        if: matrix.os == 'windows-latest' && env.SIGNPATH_ENABLED == 'true'
+        env:
+          SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path "signed-windows-installers" -Recurse -Include *.exe, *.msi
+          foreach ($f in $files) {
+            gh release upload "${{ github.ref_name }}" $f.FullName --clobber
+          }
+          Write-Host "Uploaded $($files.Count) SignPath-signed installer(s) to ${{ github.ref_name }}."

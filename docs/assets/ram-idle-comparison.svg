@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 206" role="img" aria-label="Idle RAM Comparison: PDFCake 148.8 MB vs Adobe Acrobat 639.1 MB">
+  <rect width="760" height="206" rx="6" fill="#2c2d32" stroke="#4C4E57" stroke-width="1"/>
+  <text x="28" y="34" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="700" fill="#F2F3F5">Idle RAM Usage — Windows Task Manager</text>
+  <text x="732" y="34" text-anchor="end" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="12" font-weight="600" fill="#439775">76.7% less RAM</text>
+
+  <!-- Row 1: PDFCake -->
+  <text x="28" y="72" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="600" fill="#F2F3F5">PDFCake (Idle · 7 processes)</text>
+  <text x="732" y="72" text-anchor="end" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="700" fill="#439775">148.8 MB</text>
+  <rect x="28" y="82" width="704" height="26" rx="3" fill="#414248"/>
+  <rect x="28" y="82" width="164" height="26" rx="3" fill="#439775"/>
+  <text x="202" y="99" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="11" font-weight="600" fill="#B5BAC1">23.3% of Acrobat's idle memory</text>
+
+  <!-- Row 2: Adobe Acrobat -->
+  <text x="28" y="138" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="600" fill="#F2F3F5">Adobe Acrobat (Idle · 15 processes)</text>
+  <text x="732" y="138" text-anchor="end" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="700" fill="#FCA5A5">639.1 MB</text>
+  <rect x="28" y="148" width="704" height="26" rx="3" fill="#414248"/>
+  <rect x="28" y="148" width="704" height="26" rx="3" fill="#BA1200"/>
+  <text x="42" y="165" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="11" font-weight="600" fill="#FFFFFF">4.3× heavier while sitting completely idle</text>
+
+  <text x="28" y="194" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="10" fill="#9CA3AF">Measured on the same Windows machine with no document actively interacted with (see Task Manager captures below).</text>
+</svg>

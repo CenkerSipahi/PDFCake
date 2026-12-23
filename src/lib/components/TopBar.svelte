@@ -2,7 +2,6 @@
   import {
     Eye,
     FileEdit,
-    FilePlus2,
     FileSignature,
     FolderOpen,
     Home,
@@ -66,7 +65,6 @@
     onSelectTab: (id: string) => void;
     onCloseTab: (id: string) => void;
     onOpenFiles: () => void;
-    onOpenSample: () => void;
     onOpenTools: (tab?: 'merge' | 'split' | 'compress' | 'export') => void;
     onOpenEditStudio: () => void;
     onOpenConvert: () => void;
@@ -116,7 +114,6 @@
     onSelectTab,
     onCloseTab,
     onOpenFiles,
-    onOpenSample,
     onOpenTools,
     onOpenEditStudio,
     onOpenConvert,
@@ -250,9 +247,6 @@
           <button type="button" onclick={() => runMenuAction(onOpenFiles)} class="flex w-full items-center justify-between px-3 py-1.5 text-left text-ink hover:bg-subtle">
             <span class="flex items-center gap-2"><FolderOpen size={13} /> {$t.openPdf}</span>
             <kbd class="font-mono text-[10px] text-ink-muted">Ctrl+O</kbd>
-          </button>
-          <button type="button" onclick={() => runMenuAction(onOpenSample)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
-            <FilePlus2 size={13} /> {$t.openSample}
           </button>
           <button type="button" onclick={() => runMenuAction(onGoHome)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
             <Home size={13} /> {$t.home}

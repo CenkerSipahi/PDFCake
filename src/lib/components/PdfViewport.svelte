@@ -9,7 +9,6 @@
     Clock,
     Crop,
     Eraser,
-    FilePlus2,
     FolderOpen,
     Highlighter,
     ImagePlus,
@@ -26,6 +25,7 @@
     Trash2,
     Type,
     Undo2,
+    Upload,
     X,
     ZoomIn,
     ZoomOut,
@@ -94,7 +94,6 @@
     onFitWidth: () => void;
     onRotateCurrent: () => void;
     onOpenFiles: () => void;
-    onOpenSample: () => void;
     onOpenRecent: (entry: RecentFileEntry) => void;
     onClearRecents: () => void;
     onRestoreSession: () => void;
@@ -136,7 +135,6 @@
     onFitWidth,
     onRotateCurrent,
     onOpenFiles,
-    onOpenSample,
     onOpenRecent,
     onClearRecents,
     onRestoreSession,
@@ -1041,18 +1039,10 @@
             <button
               type="button"
               onclick={onOpenFiles}
-              class="inline-flex h-9 items-center gap-2 rounded-[2px] bg-accent-solid px-4 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-hover"
+              class="inline-flex h-9 items-center gap-2 rounded-[2px] bg-accent-solid px-5 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-hover"
             >
               <FolderOpen size={14} strokeWidth={2} />
               {$t.openPdf}
-            </button>
-            <button
-              type="button"
-              onclick={onOpenSample}
-              class="inline-flex h-9 items-center gap-2 rounded-[2px] border border-line bg-surface px-4 text-xs font-medium text-ink transition-colors hover:bg-subtle"
-            >
-              <FilePlus2 size={14} strokeWidth={1.75} />
-              {$t.openSample}
             </button>
             {#if hasSessionToRestore && isTauri()}
               <button
@@ -1065,6 +1055,21 @@
               </button>
             {/if}
           </div>
+
+          <!-- Clickable Drag & Drop Zone -->
+          <button
+            type="button"
+            onclick={onOpenFiles}
+            class={[
+              'mx-auto mt-4 flex w-full max-w-[460px] flex-col items-center justify-center gap-2 rounded-[2px] border-2 border-dashed px-6 py-5 text-center transition-colors',
+              dragOverViewport
+                ? 'border-accent bg-accent-soft text-ink'
+                : 'border-line bg-surface/60 text-ink-muted hover:border-accent hover:bg-subtle hover:text-ink',
+            ].join(' ')}
+          >
+            <Upload size={18} strokeWidth={1.75} class="text-accent" />
+            <span class="text-xs font-medium">{$t.homeDropzoneTitle}</span>
+          </button>
           <p class="mt-2.5 text-[11px] text-ink-muted">{$t.localOnlyNote}</p>
         </div>
 
@@ -1116,26 +1121,6 @@
               {/each}
             </div>
           {/if}
-        </div>
-
-        <!-- Minimal shortcut reference -->
-        <div class="mt-4 grid grid-cols-2 gap-x-5 gap-y-2 rounded-[2px] border border-line bg-surface px-4 py-2.5 text-left text-[11px] sm:grid-cols-4">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-muted">{$t.shortcutOpen}</span>
-            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+O</kbd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-muted">{$t.findTools}</span>
-            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+T</kbd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-muted">{$t.shortcutSidebar}</span>
-            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+B</kbd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-muted">Zoom</span>
-            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+Wheel</kbd>
-          </div>
         </div>
       </div>
 
