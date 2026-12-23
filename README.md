@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3 License" /></a>
   <img src="https://img.shields.io/badge/Version-0.5.2-1F242D.svg" alt="Version 0.5.2" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
@@ -59,7 +59,7 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 - **Docked Non-Overlapping Workspace:** Left quick-tools rail and right utility rail sit in docked flex columns that never cover PDF pages, with an always-visible vertical `50%–200%` zoom slider and a **Gapless (Comic)** reading mode toggle.
 - **Word-Style Edit Ribbon & Edge-Style Highlighting:** Includes `Ctrl+Z` / `Ctrl+Y` Undo/Redo, font size/bold/color controls, draggable/resizable text & image watermarks, a 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), and movable annotations in cursor mode.
 - **Selectable PDF Text & Wide Split Settings:** Visible pages mount a synchronized PDF.js `TextLayer` for smooth copy/paste. The 5-section **Settings** modal manages *General*, *Customization*, *GitHub Language Packs* (`English` / `Türkçe`), *Shortcuts*, and *Updates & Changelog*.
-- **Permissive Open-Source Stack:** MIT-licensed with **zero AGPL/GPL core dependencies**.
+- **Open-Source Copyleft (GPLv3):** Licensed under **GNU GPLv3** while keeping all upstream core dependencies permissive (`MIT` / `Apache-2.0` / `ISC`).
 
 ---
 
@@ -241,5 +241,5 @@ PDFCake follows a strict **Version & Release Preservation Policy** so users and 
 
 ## License
 
-PDFCake is licensed under the **MIT License** — see [`LICENSE`](LICENSE).  
+PDFCake is licensed under the **GNU General Public License v3.0 (GPLv3)** — see [`LICENSE`](LICENSE).  
 For complete dependency license details, see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

@@ -7,7 +7,7 @@
   "bridgeFile": "../src/lib/pdf/bridge.ts",
   "webEngineFile": "../src/lib/pdf/webOps.ts",
   "viewerFile": "../src/lib/pdf/viewerEngine.ts",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "serverRequired": false,
   "desktopOnlyFeatures": [
     "aes256_encrypt_decrypt",

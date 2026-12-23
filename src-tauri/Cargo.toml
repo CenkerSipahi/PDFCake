@@ -2,7 +2,7 @@
 name = "pdfcake"
 version = "0.5.2"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Lightweight, open-source cross-platform PDF desktop studio"
 
 [lib]

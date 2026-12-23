@@ -402,5 +402,5 @@ export const tr: Record<TranslationKey, string> = {
   generalTab: 'Genel',
   languageTab: 'Dil paketleri',
   palettesLabel: 'Renk paletleri',
-  copyrightNotice: '© 2026 Cenker Sipahi · PDFCake (MIT Lisansı)',
+  copyrightNotice: '© 2026 Cenker Sipahi · PDFCake (GPLv3 Lisansı)',
 };

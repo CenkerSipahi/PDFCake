@@ -400,7 +400,7 @@ export const en = {
   generalTab: 'General',
   languageTab: 'Language packs',
   palettesLabel: 'Color palettes',
-  copyrightNotice: '© 2026 Cenker Sipahi · PDFCake (MIT License)',
+  copyrightNotice: '© 2026 Cenker Sipahi · PDFCake (GPLv3 License)',
 } as const;
 
 export type TranslationKey = keyof typeof en;
