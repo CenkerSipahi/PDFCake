@@ -1,7 +1,7 @@
 <script lang="ts">
   import { GitCompare, Upload, X } from 'lucide-svelte';
   import { t } from '../i18n';
-  import { openPdfFiles } from '../pdf/bridge';
+  import { comparePdfsRust, openPdfFiles } from '../pdf/bridge';
   import { extractAllPagesText, loadPdfDocument, type LoadedPdfDocument } from '../pdf/viewerEngine';
   import type { PageDiffResult, PdfTab } from '../types';
 
@@ -18,6 +18,7 @@
 
   let otherName = $state('');
   let otherBytes = $state<Uint8Array | null>(null);
+  let otherPath = $state<string | undefined>(undefined);
   let running = $state(false);
   let diffs = $state<PageDiffResult[]>([]);
   let hasRun = $state(false);
@@ -33,6 +34,7 @@
       if (files[0]) {
         otherName = files[0].name;
         otherBytes = files[0].bytes;
+        otherPath = files[0].filePath;
         hasRun = false;
       }
     } catch {
@@ -45,6 +47,7 @@
     if (!found) return;
     otherName = found.title;
     otherBytes = found.bytes;
+    otherPath = found.filePath;
     hasRun = false;
   }
 
@@ -53,6 +56,12 @@
     running = true;
     diffs = [];
     try {
+      const rustDiff = await comparePdfsRust(activeTab?.filePath, otherPath);
+      if (rustDiff) {
+        diffs = rustDiff;
+        hasRun = true;
+        return;
+      }
       const otherDoc = await loadPdfDocument(otherBytes);
       const [pagesA, pagesB] = await Promise.all([
         extractAllPagesText(activeDoc),
@@ -78,11 +87,11 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 "
     role="presentation"
     onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}
   >
-    <div role="dialog" aria-modal="true" aria-label={$t.compareTitle} class="flex max-h-[88vh] w-full max-w-[780px] flex-col rounded-xl border border-line bg-surface shadow-popover">
+    <div role="dialog" aria-modal="true" aria-label={$t.compareTitle} class="flex max-h-[88vh] w-full max-w-[780px] flex-col rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <div class="flex items-center gap-2 text-sm font-semibold text-ink">
           <GitCompare size={16} class="text-accent" />

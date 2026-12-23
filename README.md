@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="public/brand/logo-horizontal.svg" alt="PDFCake logo" width="320" />
+  <img src="public/brand/logo-mark.svg" alt="PDFCake logo" width="84" />
 </p>
+
+<h1 align="center">PDFCake</h1>
 
 <p align="center">
   <strong>Quiet clarity for PDF documents.</strong><br />
@@ -9,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.4.0-1F242D.svg" alt="Version 0.4.0" />
+  <img src="https://img.shields.io/badge/Version-0.5.0-1F242D.svg" alt="Version 0.5.0" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -24,11 +26,12 @@
 
 ## Documentation Hub / Dokümantasyon (PDF)
 
-| Language | How It Works | Features | Marketing & Launch Kit | Acrobat Comparison |
-| :--- | :--- | :--- | :--- | :--- |
-| **English** | [HOW_IT_WORKS.pdf](docs/en/HOW_IT_WORKS.pdf) | [FEATURES.pdf](docs/en/FEATURES.pdf) | [MARKETING.pdf](docs/en/MARKETING.pdf) | [ACROBAT_COMPARISON.pdf](docs/en/ACROBAT_COMPARISON.pdf) |
-| **Türkçe** | [NASIL_CALISIR.pdf](docs/tr/NASIL_CALISIR.pdf) | [OZELLIKLER.pdf](docs/tr/OZELLIKLER.pdf) | [PAZARLAMA.pdf](docs/tr/PAZARLAMA.pdf) | [ACROBAT_KARSILASTIRMA.pdf](docs/tr/ACROBAT_KARSILASTIRMA.pdf) |
+| Language | How It Works | Features | Marketing & Launch Kit | Acrobat Comparison | Why Rust? |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **English** | [HOW_IT_WORKS.pdf](docs/en/HOW_IT_WORKS.pdf) | [FEATURES.pdf](docs/en/FEATURES.pdf) | [MARKETING.pdf](docs/en/MARKETING.pdf) | [ACROBAT_COMPARISON.pdf](docs/en/ACROBAT_COMPARISON.pdf) | [WHY_RUST.pdf](docs/en/WHY_RUST.pdf) |
+| **Türkçe** | [NASIL_CALISIR.pdf](docs/tr/NASIL_CALISIR.pdf) | [OZELLIKLER.pdf](docs/tr/OZELLIKLER.pdf) | [PAZARLAMA.pdf](docs/tr/PAZARLAMA.pdf) | [ACROBAT_KARSILASTIRMA.pdf](docs/tr/ACROBAT_KARSILASTIRMA.pdf) | [NEDEN_RUST.pdf](docs/tr/NEDEN_RUST.pdf) |
 
+- [Web / PWA Edition Archive (`web-edition/`)](web-edition/README.md) — client-side browser build guide
 - [Changelog & Release History](CHANGELOG.md)
 - [Third-Party Notices & License Audit](THIRD_PARTY_NOTICES.md)
 - Repository: [github.com/CenkerSipahi/PDFCake](https://github.com/CenkerSipahi/PDFCake)
@@ -45,7 +48,24 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 - **Selectable PDF Text & Black-Canvas Prevention:** Visible pages mount a synchronized PDF.js `TextLayer` (active in cursor mode) for smooth copy/paste, while GPU-safe canvas backing-store caps (`3072 px` / `8M px`, DPR cap `1.5`) and `alpha: true` contexts prevent black pages at high zoom (`250%–300%`).
 - **Single-Language Setup Across OS Installers:** Windows NSIS installers present a native **English / Türkçe** language selector and pass the chosen language to PDFCake on first launch (`hooks.nsh` → `install-lang.txt`). On macOS (`.dmg`) and Linux (`.AppImage`/`.deb`/`.rpm`) where packages have no native interactive wizard, a clean first-run language picker loads **only** the selected language pack into memory.
 - **Permissive Open-Source Stack:** MIT-licensed with **zero AGPL/GPL core dependencies**.
-- **Bilingual Interface:** Built-in English and Turkish (`EN` / `TR`) lazy-loaded language packs with full key parity.
+- **Bilingual Interface & On-Demand GitHub Language Packs:** Installers let you pick your language (`English` / `Türkçe`) during setup (`-setup.exe` NSIS) or first run. Inside **Settings**, you can download additional language packs directly from GitHub (`locales/{lang}.json`) so only your active language stays in memory.
+
+---
+
+## Why Rust + Tauri v2? (Language Comparison Matrix)
+
+PDFCake runs native PDF operations (**merge, split, transform, compress, metadata strip, AES-256 V5/R6 encrypt/decrypt, watermark, header/footer, text extraction, and LCS PDF diff**) in **Rust** (`lopdf 0.42`), while keeping the UI crisp in **Svelte 5** and preserving a browser-ready [`web-edition/`](web-edition/README.md) fallback.
+
+| Stack | Typical Installer Size | Idle RAM Footprint | Cold Startup | Memory Safety | Cross-Platform (Win/Mac/Linux) | Native "Open With" |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Rust + Tauri v2 (PDFCake)** | **~8–14 MB** | **~60–110 MB** | **Fast (<1s)** | **Compile-time guaranteed** | **Yes (single repo)** | **Yes** |
+| Electron (Node + Chromium) | ~120–180 MB | ~250–450 MB | Moderate (1.5–3s) | GC (JS) | Yes | Yes |
+| Python + PyQt / PySide | ~65–130 MB | ~140–240 MB | Slow (2–4s) | GC (Python) | Yes | Manual |
+| C# / WPF (.NET) | ~50–95 MB | ~110–190 MB | Moderate | GC (.NET) | Windows-only (WPF) | Yes |
+| C++ / Qt | ~25–50 MB | ~40–80 MB | Fast | Manual (risk of UAF/overflow) | Yes | Yes |
+| Java / JavaFX | ~80–150 MB | ~180–320 MB | Slow (2–4s) | GC (JVM) | Yes | Manual |
+
+*Typical ranges shown for desktop apps bundling a PDF viewer; see the full illustrated report with SVG bar charts in [WHY_RUST.pdf (EN)](docs/en/WHY_RUST.pdf) and [NEDEN_RUST.pdf (TR)](docs/tr/NEDEN_RUST.pdf).*
 
 ---
 

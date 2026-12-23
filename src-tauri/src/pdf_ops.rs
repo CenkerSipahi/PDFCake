@@ -1,6 +1,6 @@
 use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
 use lopdf::encryption::{EncryptionState, EncryptionVersion, Permissions};
-use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
@@ -1020,11 +1020,590 @@ fn app_config_dir() -> Option<PathBuf> {
     }
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffLine {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PageDiffResult {
+    pub page: u32,
+    pub lines: Vec<DiffLine>,
+    pub additions: u32,
+    pub deletions: u32,
+}
+
 #[tauri::command]
 pub fn get_initial_language() -> Option<String> {
     let dir = app_config_dir()?;
     let content = fs::read_to_string(dir.join("install-lang.txt")).ok()?;
     parse_lang_code(&content)
+}
+
+fn validate_pack_lang(lang: &str) -> Result<String, String> {
+    match lang.trim().to_ascii_lowercase().as_str() {
+        "en" => Ok("en".to_string()),
+        "tr" => Ok("tr".to_string()),
+        other => Err(format!("Unsupported language pack code: '{other}'")),
+    }
+}
+
+fn locales_dir() -> Option<PathBuf> {
+    Some(app_config_dir()?.join("locales"))
+}
+
+fn validate_language_pack_json(raw: &str) -> Result<String, String> {
+    let parsed: serde_json::Value =
+        serde_json::from_str(raw).map_err(|e| format!("Invalid locale JSON: {e}"))?;
+    let obj = parsed
+        .as_object()
+        .ok_or_else(|| "Locale JSON must be a flat object".to_string())?;
+    if obj.is_empty() {
+        return Err("Locale JSON is empty".to_string());
+    }
+    for (k, v) in obj {
+        if k.trim().is_empty() || !v.is_string() {
+            return Err(format!("Invalid locale entry for key '{k}'"));
+        }
+    }
+    serde_json::to_string(obj).map_err(|e| format!("Failed to serialize locale JSON: {e}"))
+}
+
+#[tauri::command]
+pub fn list_installed_languages() -> Vec<String> {
+    let mut langs = BTreeSet::new();
+    if let Some(initial) = get_initial_language() {
+        langs.insert(initial);
+    }
+    if let Some(dir) = locales_dir() {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().and_then(|e| e.to_str()) == Some("json") {
+                    if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                        if let Some(code) = parse_lang_code(stem) {
+                            langs.insert(code);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    langs.into_iter().collect()
+}
+
+#[tauri::command]
+pub fn load_installed_language_pack(lang: String) -> Result<String, String> {
+    let code = validate_pack_lang(&lang)?;
+    let dir = locales_dir().ok_or_else(|| "Could not resolve app config directory".to_string())?;
+    let file_path = dir.join(format!("{code}.json"));
+    let raw = fs::read_to_string(&file_path)
+        .map_err(|e| format!("Language pack '{code}' is not installed locally: {e}"))?;
+    validate_language_pack_json(&raw)
+}
+
+#[tauri::command]
+pub async fn download_language_pack(lang: String) -> Result<String, String> {
+    let code = validate_pack_lang(&lang)?;
+    let url = format!(
+        "https://raw.githubusercontent.com/CenkerSipahi/PDFCake/main/locales/{code}.json"
+    );
+    let client = reqwest::Client::builder()
+        .user_agent(format!("PDFCake/{}", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to reach GitHub ({url}): {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!(
+            "GitHub returned HTTP {} for language pack '{code}'",
+            resp.status().as_u16()
+        ));
+    }
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read language pack body: {e}"))?;
+    let clean = validate_language_pack_json(&body)?;
+
+    let dir = locales_dir().ok_or_else(|| "Could not resolve app config directory".to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create locales directory: {e}"))?;
+    let target = dir.join(format!("{code}.json"));
+    fs::write(&target, clean.as_bytes())
+        .map_err(|e| format!("Failed to write language pack '{code}': {e}"))?;
+
+    Ok(clean)
+}
+
+fn to_pdf_ascii(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            'ç' => out.push('c'),
+            'Ç' => out.push('C'),
+            'ğ' => out.push('g'),
+            'Ğ' => out.push('G'),
+            'ı' => out.push('i'),
+            'İ' => out.push('I'),
+            'ö' => out.push('o'),
+            'Ö' => out.push('O'),
+            'ş' => out.push('s'),
+            'Ş' => out.push('S'),
+            'ü' => out.push('u'),
+            'Ü' => out.push('U'),
+            '\\' => out.push_str("\\\\"),
+            '(' => out.push_str("\\("),
+            ')' => out.push_str("\\)"),
+            c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
+            ' ' | '\t' => out.push(' '),
+            _ => out.push('?'),
+        }
+    }
+    out
+}
+
+fn obj_to_f64(obj: &Object) -> Option<f64> {
+    match obj {
+        Object::Integer(i) => Some(*i as f64),
+        Object::Real(f) => Some(*f as f64),
+        _ => None,
+    }
+}
+
+fn page_mediabox_size(doc: &Document, page_id: ObjectId) -> (f64, f64) {
+    let mut curr = Some(page_id);
+    while let Some(id) = curr {
+        if let Ok(dict) = doc.get_dictionary(id) {
+            if let Ok(Object::Array(arr)) = dict.get(b"MediaBox") {
+                if arr.len() == 4 {
+                    if let (Some(x0), Some(y0), Some(x1), Some(y1)) = (
+                        obj_to_f64(&arr[0]),
+                        obj_to_f64(&arr[1]),
+                        obj_to_f64(&arr[2]),
+                        obj_to_f64(&arr[3]),
+                    ) {
+                        let w = (x1 - x0).abs();
+                        let h = (y1 - y0).abs();
+                        if w > 1.0 && h > 1.0 {
+                            return (w, h);
+                        }
+                    }
+                }
+            }
+            curr = dict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
+        } else {
+            break;
+        }
+    }
+    (595.0, 842.0)
+}
+
+fn append_page_content_stream(doc: &mut Document, page_id: ObjectId, ops_bytes: Vec<u8>) -> Result<(), String> {
+    let new_stream_id = doc.add_object(Stream::new(dictionary! {}, ops_bytes));
+    let existing = doc
+        .get_dictionary(page_id)
+        .map_err(|e| format!("Page dict missing: {e}"))?
+        .get(b"Contents")
+        .ok()
+        .cloned();
+
+    let next_contents = match existing {
+        None => Object::Reference(new_stream_id),
+        Some(Object::Reference(r)) => match doc.get_object(r) {
+            Ok(Object::Array(arr)) => {
+                let mut next = arr.clone();
+                next.push(Object::Reference(new_stream_id));
+                Object::Array(next)
+            }
+            _ => Object::Array(vec![Object::Reference(r), Object::Reference(new_stream_id)]),
+        },
+        Some(Object::Array(mut arr)) => {
+            arr.push(Object::Reference(new_stream_id));
+            Object::Array(arr)
+        }
+        Some(_) => Object::Reference(new_stream_id),
+    };
+
+    let dict = doc
+        .get_dictionary_mut(page_id)
+        .map_err(|e| format!("Page dict not mutable: {e}"))?;
+    dict.set("Contents", next_contents);
+    Ok(())
+}
+
+fn ensure_page_font_and_gs(
+    doc: &mut Document,
+    page_id: ObjectId,
+    font_key: &str,
+    base_font: &str,
+    gs_entry: Option<(&str, f64)>,
+) -> Result<(), String> {
+    let font_id = doc.add_object(dictionary! {
+        "Type" => Object::Name(b"Font".to_vec()),
+        "Subtype" => Object::Name(b"Type1".to_vec()),
+        "BaseFont" => Object::Name(base_font.as_bytes().to_vec()),
+    });
+    let gs_id = gs_entry.map(|(_, op)| {
+        let clamped = op.clamp(0.05, 1.0);
+        doc.add_object(dictionary! {
+            "Type" => Object::Name(b"ExtGState".to_vec()),
+            "ca" => Object::Real(clamped as f32),
+            "CA" => Object::Real(clamped as f32),
+        })
+    });
+
+    let res_obj = doc
+        .get_dictionary(page_id)
+        .ok()
+        .and_then(|d| d.get(b"Resources").ok().cloned());
+
+    let res_id = match res_obj {
+        Some(Object::Reference(r)) => r,
+        Some(Object::Dictionary(d)) => {
+            let id = doc.add_object(Object::Dictionary(d));
+            if let Ok(pd) = doc.get_dictionary_mut(page_id) {
+                pd.set("Resources", Object::Reference(id));
+            }
+            id
+        }
+        _ => {
+            let id = doc.add_object(Object::Dictionary(Dictionary::new()));
+            if let Ok(pd) = doc.get_dictionary_mut(page_id) {
+                pd.set("Resources", Object::Reference(id));
+            }
+            id
+        }
+    };
+
+    let mut font_dict = doc
+        .get_dictionary(res_id)
+        .ok()
+        .and_then(|d| d.get(b"Font").ok().cloned())
+        .and_then(|o| match o {
+            Object::Dictionary(d) => Some(d),
+            Object::Reference(r) => doc.get_dictionary(r).ok().cloned(),
+            _ => None,
+        })
+        .unwrap_or_default();
+    font_dict.set(font_key, Object::Reference(font_id));
+
+    let mut gs_dict_opt = None;
+    if let (Some((gs_key, _)), Some(gid)) = (gs_entry, gs_id) {
+        let mut gsd = doc
+            .get_dictionary(res_id)
+            .ok()
+            .and_then(|d| d.get(b"ExtGState").ok().cloned())
+            .and_then(|o| match o {
+                Object::Dictionary(d) => Some(d),
+                Object::Reference(r) => doc.get_dictionary(r).ok().cloned(),
+                _ => None,
+            })
+            .unwrap_or_default();
+        gsd.set(gs_key, Object::Reference(gid));
+        gs_dict_opt = Some(gsd);
+    }
+
+    let res_mut = doc
+        .get_dictionary_mut(res_id)
+        .map_err(|e| format!("Resources dict not mutable: {e}"))?;
+    res_mut.set("Font", Object::Dictionary(font_dict));
+    if let Some(gsd) = gs_dict_opt {
+        res_mut.set("ExtGState", Object::Dictionary(gsd));
+    }
+    Ok(())
+}
+
+fn add_watermark_pdf_core(
+    in_path: &Path,
+    out_path: &Path,
+    text: &str,
+    opacity: f64,
+    angle_deg: f64,
+    font_size: f64,
+    page_indices: Option<&[u32]>,
+) -> Result<u32, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("Watermark text must not be empty".to_string());
+    }
+    let mut doc = load_pdf(in_path)?;
+    let pages = doc.get_pages();
+    let total = pages.len() as u32;
+    let safe_text = to_pdf_ascii(trimmed);
+    let rad = angle_deg.to_radians();
+    let cos = rad.cos();
+    let sin = rad.sin();
+    let fs = font_size.clamp(10.0, 140.0);
+    let filter: Option<BTreeSet<u32>> =
+        page_indices.filter(|s| !s.is_empty()).map(|s| s.iter().copied().collect());
+
+    for (page_num, page_id) in pages {
+        if let Some(ref set) = filter {
+            if !set.contains(&page_num) {
+                continue;
+            }
+        }
+        let (w, h) = page_mediabox_size(&doc, page_id);
+        ensure_page_font_and_gs(
+            &mut doc,
+            page_id,
+            "PDFCakeWmF",
+            "Helvetica-Bold",
+            Some(("PDFCakeWmGS", opacity)),
+        )?;
+        let approx_text_w = safe_text.len() as f64 * fs * 0.52;
+        let cx = w / 2.0 - (approx_text_w * 0.5 * cos);
+        let cy = h / 2.0 - (approx_text_w * 0.5 * sin);
+        let ops = format!(
+            "q\n/PDFCakeWmGS gs\n0.85 0.36 0.22 rg\nBT\n/PDFCakeWmF {fs:.1} Tf\n{cos:.4} {sin:.4} {nsin:.4} {cos:.4} {cx:.1} {cy:.1} Tm\n({safe_text}) Tj\nET\nQ\n",
+            nsin = -sin
+        );
+        append_page_content_stream(&mut doc, page_id, ops.into_bytes())?;
+    }
+    let _ = save_atomically(&mut doc, out_path)?;
+    Ok(total)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_header_footer_pdf_core(
+    in_path: &Path,
+    out_path: &Path,
+    header_left: &str,
+    header_center: &str,
+    header_right: &str,
+    footer_left: &str,
+    footer_center: &str,
+    footer_right: &str,
+    font_size: f64,
+) -> Result<u32, String> {
+    let mut doc = load_pdf(in_path)?;
+    let pages = doc.get_pages();
+    let total = pages.len() as u32;
+    let fs = font_size.clamp(6.0, 24.0);
+    let margin_x = 36.0;
+    let margin_y = 24.0;
+
+    let expand = |tpl: &str, p: u32| -> String {
+        to_pdf_ascii(
+            &tpl.replace("{page}", &p.to_string())
+                .replace("{total}", &total.to_string()),
+        )
+    };
+
+    for (page_num, page_id) in pages {
+        let (w, h) = page_mediabox_size(&doc, page_id);
+        ensure_page_font_and_gs(&mut doc, page_id, "PDFCakeHfF", "Helvetica", None)?;
+        let mut ops = String::from("q\n0.37 0.39 0.44 rg\nBT\n");
+        let items = [
+            (expand(header_left, page_num), margin_x, h - margin_y, 0.0),
+            (expand(header_center, page_num), w / 2.0, h - margin_y, 0.5),
+            (expand(header_right, page_num), w - margin_x, h - margin_y, 1.0),
+            (expand(footer_left, page_num), margin_x, margin_y, 0.0),
+            (expand(footer_center, page_num), w / 2.0, margin_y, 0.5),
+            (expand(footer_right, page_num), w - margin_x, margin_y, 1.0),
+        ];
+        for (txt, anchor_x, y, align) in items {
+            if txt.trim().is_empty() {
+                continue;
+            }
+            let est_w = txt.len() as f64 * fs * 0.5;
+            let x = (anchor_x - est_w * align).max(12.0);
+            ops.push_str(&format!(
+                "/PDFCakeHfF {fs:.1} Tf\n1 0 0 1 {x:.1} {y:.1} Tm\n({txt}) Tj\n"
+            ));
+        }
+        ops.push_str("ET\nQ\n");
+        append_page_content_stream(&mut doc, page_id, ops.into_bytes())?;
+    }
+    let _ = save_atomically(&mut doc, out_path)?;
+    Ok(total)
+}
+
+fn extract_pdf_text_core(in_path: &Path) -> Result<Vec<String>, String> {
+    let doc = load_pdf(in_path)?;
+    let pages = doc.get_pages();
+    let mut out = Vec::with_capacity(pages.len());
+    for page_num in pages.keys() {
+        let text = doc.extract_text(&[*page_num]).unwrap_or_default();
+        out.push(text.trim().to_string());
+    }
+    Ok(out)
+}
+
+fn compute_lcs_diff(text_a: &str, text_b: &str) -> (Vec<DiffLine>, u32, u32) {
+    let a: Vec<&str> = if text_a.is_empty() {
+        vec![]
+    } else {
+        text_a.lines().collect()
+    };
+    let b: Vec<&str> = if text_b.is_empty() {
+        vec![]
+    } else {
+        text_b.lines().collect()
+    };
+    let m = a.len();
+    let n = b.len();
+
+    // Guard memory for extremely large text pages
+    if m * n > 250_000 {
+        let mut lines = Vec::with_capacity(m + n);
+        for l in &a {
+            lines.push(DiffLine { kind: "del".to_string(), text: (*l).to_string() });
+        }
+        for l in &b {
+            lines.push(DiffLine { kind: "add".to_string(), text: (*l).to_string() });
+        }
+        return (lines, n as u32, m as u32);
+    }
+
+    let mut dp = vec![vec![0u32; n + 1]; m + 1];
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            dp[i][j] = if a[i] == b[j] {
+                dp[i + 1][j + 1] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
+        }
+    }
+
+    let mut lines = Vec::new();
+    let mut i = 0;
+    let mut j = 0;
+    let mut additions = 0u32;
+    let mut deletions = 0u32;
+    while i < m && j < n {
+        if a[i] == b[j] {
+            lines.push(DiffLine { kind: "same".to_string(), text: a[i].to_string() });
+            i += 1;
+            j += 1;
+        } else if dp[i + 1][j] >= dp[i][j + 1] {
+            lines.push(DiffLine { kind: "del".to_string(), text: a[i].to_string() });
+            deletions += 1;
+            i += 1;
+        } else {
+            lines.push(DiffLine { kind: "add".to_string(), text: b[j].to_string() });
+            additions += 1;
+            j += 1;
+        }
+    }
+    while i < m {
+        lines.push(DiffLine { kind: "del".to_string(), text: a[i].to_string() });
+        deletions += 1;
+        i += 1;
+    }
+    while j < n {
+        lines.push(DiffLine { kind: "add".to_string(), text: b[j].to_string() });
+        additions += 1;
+        j += 1;
+    }
+    (lines, additions, deletions)
+}
+
+fn compare_pdfs_core(path_a: &Path, path_b: &Path) -> Result<Vec<PageDiffResult>, String> {
+    let pages_a = extract_pdf_text_core(path_a)?;
+    let pages_b = extract_pdf_text_core(path_b)?;
+    let max_len = pages_a.len().max(pages_b.len());
+    let mut out = Vec::with_capacity(max_len);
+    for idx in 0..max_len {
+        let ta = pages_a.get(idx).map(String::as_str).unwrap_or("");
+        let tb = pages_b.get(idx).map(String::as_str).unwrap_or("");
+        let (lines, additions, deletions) = compute_lcs_diff(ta, tb);
+        out.push(PageDiffResult {
+            page: (idx + 1) as u32,
+            lines,
+            additions,
+            deletions,
+        });
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub fn add_watermark_pdf(
+    app: AppHandle,
+    input_path: String,
+    output_path: String,
+    text: String,
+    opacity: f64,
+    angle: f64,
+    font_size: f64,
+    page_indices: Option<Vec<u32>>,
+) -> Result<u32, String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+    add_watermark_pdf_core(
+        &in_path,
+        &out_path,
+        &text,
+        opacity,
+        angle,
+        font_size,
+        page_indices.as_deref(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub fn add_header_footer_pdf(
+    app: AppHandle,
+    input_path: String,
+    output_path: String,
+    header_left: String,
+    header_center: String,
+    header_right: String,
+    footer_left: String,
+    footer_center: String,
+    footer_right: String,
+    font_size: f64,
+) -> Result<u32, String> {
+    let in_path = validate_input_path(&input_path)?;
+    let out_path = validate_output_path(&output_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    ensure_scope_allowed(&app, &out_path, "Output path")?;
+    add_header_footer_pdf_core(
+        &in_path,
+        &out_path,
+        &header_left,
+        &header_center,
+        &header_right,
+        &footer_left,
+        &footer_center,
+        &footer_right,
+        font_size,
+    )
+}
+
+#[tauri::command]
+pub fn extract_pdf_text_rust(app: AppHandle, input_path: String) -> Result<Vec<String>, String> {
+    let in_path = validate_input_path(&input_path)?;
+    ensure_scope_allowed(&app, &in_path, "Input path")?;
+    extract_pdf_text_core(&in_path)
+}
+
+#[tauri::command]
+pub fn compare_pdfs_rust(
+    app: AppHandle,
+    path_a: String,
+    path_b: String,
+) -> Result<Vec<PageDiffResult>, String> {
+    let a = validate_input_path(&path_a)?;
+    let b = validate_input_path(&path_b)?;
+    ensure_scope_allowed(&app, &a, "First PDF path")?;
+    ensure_scope_allowed(&app, &b, "Second PDF path")?;
+    compare_pdfs_core(&a, &b)
 }
 
 #[cfg(test)]
@@ -1385,5 +1964,64 @@ mod tests {
         assert_eq!(parse_lang_code("English "), Some("en".to_string()));
         assert_eq!(parse_lang_code("fr"), None);
         assert_eq!(parse_lang_code(""), None);
+    }
+
+    #[test]
+    fn validates_language_pack_json_payloads() {
+        let valid = validate_language_pack_json(r#"{"appName":"PDFCake","close":"Kapat"}"#);
+        assert!(valid.is_ok());
+        assert!(validate_language_pack_json("{}").is_err());
+        assert!(validate_language_pack_json(r#"["a","b"]"#).is_err());
+        assert!(validate_language_pack_json(r#"{"a":123}"#).is_err());
+        assert!(validate_language_pack_json("not json").is_err());
+    }
+
+    #[test]
+    fn applies_watermark_header_footer_extracts_text_and_diffs() {
+        let dir = TestDir::new("rust_ops_v05");
+        let a = dir.path("a.pdf");
+        let b = dir.path("b.pdf");
+        let wm = dir.path("wm.pdf");
+        let hf = dir.path("hf.pdf");
+
+        write_synthetic_pdf(&a, 2, false);
+        write_synthetic_pdf(&b, 3, false);
+
+        let ap = validate_input_path(&a).expect("valid a");
+        let bp = validate_input_path(&b).expect("valid b");
+        let wmp = validate_output_path(&wm).expect("valid wm");
+        let hfp = validate_output_path(&hf).expect("valid hf");
+
+        let count_wm = add_watermark_pdf_core(&ap, &wmp, "GIZLI ONAY", 0.22, 45.0, 42.0, Some(&[1]))
+            .expect("watermark failed");
+        assert_eq!(count_wm, 2);
+        let reloaded_wm = Document::load(&wm).expect("reload wm failed");
+        assert_eq!(reloaded_wm.get_pages().len(), 2);
+
+        let count_hf = add_header_footer_pdf_core(
+            &wmp,
+            &hfp,
+            "PDFCake",
+            "",
+            "",
+            "",
+            "",
+            "{page}/{total}",
+            9.0,
+        )
+        .expect("header/footer failed");
+        assert_eq!(count_hf, 2);
+        let reloaded_hf = Document::load(&hf).expect("reload hf failed");
+        assert_eq!(reloaded_hf.get_pages().len(), 2);
+
+        let text_a = extract_pdf_text_core(&ap).expect("extract failed");
+        assert_eq!(text_a.len(), 2);
+        assert!(text_a[0].contains("Page 1"));
+
+        let diffs = compare_pdfs_core(&ap, &bp).expect("compare failed");
+        assert_eq!(diffs.len(), 3);
+        assert_eq!(diffs[0].additions, 0);
+        assert_eq!(diffs[0].deletions, 0);
+        assert!(diffs[2].additions >= 1);
     }
 }

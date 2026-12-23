@@ -104,8 +104,8 @@
 </script>
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-label={$t.signCertTitle} class="w-full max-w-[580px] rounded-xl border border-line bg-surface shadow-popover">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 " role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-label={$t.signCertTitle} class="w-full max-w-[580px] rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <div class="flex items-center gap-2 text-sm font-semibold text-ink"><Award size={16} class="text-accent" /><span>{$t.signCertTitle}</span></div>
         <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}><X size={15} /></button>

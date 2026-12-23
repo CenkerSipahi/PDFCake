@@ -170,7 +170,7 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 "
     role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) onClose();
@@ -180,7 +180,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={$t.protectTitle}
-      class="w-full max-w-[580px] rounded-xl border border-line bg-surface shadow-popover"
+      class="w-full max-w-[580px] rounded-[4px] border border-line bg-surface shadow-popover"
     >
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <div class="flex items-center gap-2 text-sm font-semibold text-ink">

@@ -84,7 +84,7 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[1px]"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 "
     role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) onClose();
@@ -95,7 +95,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={$t.metadataTitle}
-      class="flex w-full max-w-[460px] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-popover"
+      class="flex w-full max-w-[460px] flex-col overflow-hidden rounded-[4px] border border-line bg-surface shadow-popover"
     >
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 class="text-sm font-semibold text-ink">{$t.metadataTitle}</h2>

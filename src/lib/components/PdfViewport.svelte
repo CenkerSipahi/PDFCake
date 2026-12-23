@@ -8,8 +8,6 @@
     FilePlus2,
     FolderOpen,
     Highlighter,
-    Info,
-    Layers,
     Maximize2,
     MousePointer2,
     PanelLeft,
@@ -71,8 +69,6 @@
     onOpenRecent: (entry: RecentFileEntry) => void;
     onClearRecents: () => void;
     onRestoreSession: () => void;
-    onOpenTools: () => void;
-    onOpenMetadata: () => void;
     onOpenSignature: () => void;
     onApplyRedactions: () => void;
     onAddAnnotation: (item: AnnotationItem) => void;
@@ -107,8 +103,6 @@
     onOpenRecent,
     onClearRecents,
     onRestoreSession,
-    onOpenTools,
-    onOpenMetadata,
     onOpenSignature,
     onApplyRedactions,
     onAddAnnotation,
@@ -691,9 +685,9 @@
 >
   {#if dragOverViewport}
     <div
-      class="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-canvas/85 backdrop-blur-[1px]"
+      class="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-canvas/85 "
     >
-      <div class="rounded-xl border-2 border-dashed border-accent bg-surface px-8 py-6 text-sm font-medium text-ink shadow-popover">
+      <div class="rounded-[4px] border-2 border-dashed border-accent bg-surface px-8 py-6 text-sm font-medium text-ink shadow-popover">
         {$t.dropHere}
       </div>
     </div>
@@ -755,7 +749,7 @@
         </div>
 
         <!-- Recent Files Card -->
-        <div class="mt-8 rounded-xl border border-line bg-surface p-4">
+        <div class="mt-8 rounded-[4px] border border-line bg-surface p-4">
           <div class="mb-3 flex items-center justify-between">
             <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
               <Clock size={13} />
@@ -838,10 +832,10 @@
       </div>
     {/if}
 
-    <!-- Acrobat-style Floating Left Vertical Quick-Tools Rail -->
+    <!-- Sharp desktop Left Quick-Tools Rail -->
     <div
       data-tour="left-rail"
-      class="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-xl border border-line bg-surface/95 p-1.5 shadow-popover backdrop-blur-sm"
+      class="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-none border border-line bg-surface p-1 shadow-sm"
       role="toolbar"
       aria-label="Annotation tools"
     >
@@ -859,7 +853,7 @@
             inlineDraft = null;
           }}
           class={[
-            'inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+            'inline-flex h-8 w-8 items-center justify-center rounded-[2px] transition-colors',
             selected
               ? 'bg-accent-solid text-accent-ink'
               : 'text-ink-muted hover:bg-subtle hover:text-ink',
@@ -897,10 +891,10 @@
       </button>
     </div>
 
-    <!-- Acrobat-style Right Slim Utility Rail -->
+    <!-- Sharp desktop Right Utility Rail (deduplicated: no duplicate Tools/Metadata) -->
     <div
       data-tour="right-rail"
-      class="absolute bottom-3 right-3 top-3 z-20 flex w-10 flex-col items-center justify-between rounded-xl border border-line bg-surface/95 py-2 shadow-popover backdrop-blur-sm"
+      class="absolute bottom-3 right-3 top-3 z-20 flex w-10 flex-col items-center justify-between rounded-none border border-line bg-surface py-2 shadow-sm"
       aria-label="Document utilities"
     >
       <div class="flex flex-col items-center gap-1">
@@ -908,7 +902,7 @@
           type="button"
           onclick={onToggleSidebar}
           class={[
-            'inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors',
+            'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
             sidebarOpen ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
           ].join(' ')}
           title={`${$t.toggleSidebar} (Ctrl+B)`}
@@ -920,31 +914,13 @@
           type="button"
           onclick={onToggleBookView}
           class={[
-            'inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors',
+            'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
             bookView ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
           ].join(' ')}
           title={bookView ? $t.singleView : $t.bookView}
           aria-label={bookView ? $t.singleView : $t.bookView}
         >
           <BookOpen size={14} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          onclick={onOpenTools}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
-          title={$t.tools}
-          aria-label={$t.tools}
-        >
-          <Layers size={14} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          onclick={onOpenMetadata}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
-          title={$t.metadata}
-          aria-label={$t.metadata}
-        >
-          <Info size={14} strokeWidth={1.8} />
         </button>
       </div>
 
@@ -1032,7 +1008,7 @@
     <!-- Inline Ctrl+F search bar -->
     {#if searchOpen}
       <div
-        class="absolute right-16 top-10 z-30 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 shadow-popover"
+        class="absolute right-16 top-10 z-30 flex items-center gap-1.5 rounded-[2px] border border-line bg-surface px-2.5 py-1.5 shadow-popover"
       >
         <Search size={14} class="shrink-0 text-ink-muted" strokeWidth={1.75} />
         <input
@@ -1108,7 +1084,7 @@
           {@const hasSearchHit = searchMatches.some((m) => m.page === pageNum)}
           <div
             use:pageObserverAction={pageNum}
-            class="relative shrink-0 overflow-hidden rounded-[2px] bg-white shadow-page dark:shadow-page-dark"
+            class="relative shrink-0 overflow-hidden rounded-none border border-line/60 bg-white shadow-page dark:shadow-page-dark"
             class:ring-2={hasSearchHit}
             class:ring-accent={hasSearchHit}
             style={`width: ${est.width}px; height: ${est.height}px;`}

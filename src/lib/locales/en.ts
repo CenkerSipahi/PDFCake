@@ -368,6 +368,20 @@ export const en = {
   langSetupTitle: 'Choose your language',
   langSetupSubtitle: 'Select the interface language for PDFCake. Only this language pack will be loaded into memory.',
   langSetupContinue: 'Continue',
+  // v0.5.0 Settings & GitHub Language Packs
+  settings: 'Settings',
+  cmdSettings: 'Open settings',
+  settingsLanguageTitle: 'Interface language',
+  settingsLanguageDesc: 'Only your selected language is kept in memory. Download additional packs directly from GitHub.',
+  settingsCurrentLang: 'Active language',
+  settingsInstalled: 'Installed',
+  settingsUseLang: 'Activate',
+  settingsDownloadPack: 'Download from GitHub',
+  settingsDownloading: 'Downloading...',
+  settingsPackLoaded: 'Language pack activated.',
+  settingsPackError: 'Could not download pack from GitHub (offline or private repo). Using bundled pack.',
+  settingsAppearanceTitle: 'Appearance',
+  settingsWalkthroughTitle: 'Onboarding tour',
 } as const;
 
 export type TranslationKey = keyof typeof en;

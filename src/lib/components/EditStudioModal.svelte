@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Droplets, Heading, ImagePlus, Type, X } from 'lucide-svelte';
   import { t } from '../i18n';
+  import { addHeaderFooter, addWatermark } from '../pdf/bridge';
   import type { PdfTab } from '../types';
 
   interface Props {
@@ -72,15 +73,17 @@
     if (!activeTab) return;
     busy = true;
     try {
-      const { addWatermarkToPdf } = await import('../pdf/webOps');
-      const next = await addWatermarkToPdf(activeTab.bytes, {
-        text: wmText,
-        opacity: wmOpacity,
-        angle: wmAngle,
-        fontSize: wmSize,
-        color: wmColor,
-        pageRange: wmRange,
-      });
+      const next = await addWatermark(
+        { bytes: activeTab.bytes, filePath: activeTab.filePath },
+        {
+          text: wmText,
+          opacity: wmOpacity,
+          angle: wmAngle,
+          fontSize: wmSize,
+          color: wmColor,
+          pageRange: wmRange,
+        },
+      );
       onBytesUpdated(activeTab.id, next);
       onStatus($t.statusEdited);
       onClose();
@@ -95,17 +98,19 @@
     if (!activeTab) return;
     busy = true;
     try {
-      const { addHeaderFooterToPdf } = await import('../pdf/webOps');
-      const next = await addHeaderFooterToPdf(activeTab.bytes, {
-        headerLeft,
-        headerCenter,
-        headerRight,
-        footerLeft,
-        footerCenter,
-        footerRight,
-        fontSize: hfSize,
-        color: hfColor,
-      });
+      const next = await addHeaderFooter(
+        { bytes: activeTab.bytes, filePath: activeTab.filePath },
+        {
+          headerLeft,
+          headerCenter,
+          headerRight,
+          footerLeft,
+          footerCenter,
+          footerRight,
+          fontSize: hfSize,
+          color: hfColor,
+        },
+      );
       onBytesUpdated(activeTab.id, next);
       onStatus($t.statusEdited);
       onClose();
@@ -167,11 +172,11 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 "
     role="presentation"
     onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}
   >
-    <div role="dialog" aria-modal="true" aria-label={$t.editStudioTitle} class="w-full max-w-[580px] rounded-xl border border-line bg-surface shadow-popover">
+    <div role="dialog" aria-modal="true" aria-label={$t.editStudioTitle} class="w-full max-w-[580px] rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <span class="text-sm font-semibold text-ink">{$t.editStudioTitle}</span>
         <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}>

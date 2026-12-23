@@ -2,6 +2,7 @@
   import { Layers3, Plus, Trash2, X } from 'lucide-svelte';
   import { t } from '../i18n';
   import {
+    addWatermark,
     compressPdf,
     encryptPdf,
     isTauri,
@@ -101,8 +102,18 @@
           } else if (action === 'strip') {
             outBytes = await stripMetadata({ bytes: it.bytes, filePath: it.filePath });
           } else {
-            const { addWatermarkToPdf } = await import('../pdf/webOps');
-            outBytes = await addWatermarkToPdf(it.bytes, { text: wmText, opacity: 0.22, angle: 45 });
+            const sep = outDir ? (outDir.includes('\\') ? '\\' : '/') : '/';
+            const rustOut = outDir && isTauri() && it.filePath ? `${outDir}${sep}${outName}` : undefined;
+            outBytes = await addWatermark(
+              { bytes: it.bytes, filePath: it.filePath },
+              { text: wmText, opacity: 0.22, angle: 45 },
+              rustOut,
+            );
+            if (rustOut) {
+              items[i] = { ...it, status: 'ok', detail: outName };
+              doneCount = i + 1;
+              continue;
+            }
           }
           if (outDir && isTauri()) {
             const sep = outDir.includes('\\') ? '\\' : '/';
@@ -123,8 +134,8 @@
 </script>
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-label={$t.batchTitle} class="flex max-h-[86vh] w-full max-w-[600px] flex-col rounded-xl border border-line bg-surface shadow-popover">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 " role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-label={$t.batchTitle} class="flex max-h-[86vh] w-full max-w-[600px] flex-col rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <div class="flex items-center gap-2 text-sm font-semibold text-ink"><Layers3 size={16} class="text-accent" /><span>{$t.batchTitle}</span></div>
         <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}><X size={15} /></button>

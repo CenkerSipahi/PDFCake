@@ -17,6 +17,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.0] — More Native Rust Ops, Web Edition Archive, Settings Language Packs, Open With & Sharp Desktop UI
+
+### Added
+
+- **Expanded Native Rust PDF Engine (`src-tauri/src/pdf_ops.rs`):** Moved `add_watermark_pdf`, `add_header_footer_pdf`, `extract_pdf_text_rust`, and `compare_pdfs_rust` (per-page LCS line diff without a second PDF.js worker) into Rust (`lopdf 0.42`) with atomic writes and full unit test coverage.
+- **GitHub Language Pack Downloader & Settings Modal (`SettingsModal.svelte`, `locales/{en,tr}.json`):** Users can now install with a single language and later download/activate `English` or `Türkçe` packs directly from GitHub via Rust `reqwest` (`download_language_pack`, `list_installed_languages`, `load_installed_language_pack`).
+- **Web Edition Archive (`web-edition/`):** Clearly documented and manifested the browser/PWA-ready edition (`bridge.ts` + `webOps.ts` + `viewerEngine.ts`) for independent future web deployment.
+- **Windows "Open With" & GitHub Finish Link (`tauri.conf.json`, `nsis/hooks.nsh`):** Added `bundle.fileAssociations` for `.pdf` (`application/pdf`, `role: "Editor"`), `publisher`, `homepage`, `maximized: true` startup window, Start Menu GitHub shortcut, and `MUI_FINISHPAGE_LINK` on NSIS setup completion. Both `.msi` and `-setup.exe` remain enabled.
+- **Illustrated "Why Rust?" Architecture Reports:** Generated `docs/en/WHY_RUST.pdf` and `docs/tr/NEDEN_RUST.pdf` with inline SVG comparison charts (installer size, RAM footprint, startup speed) and weighted language selection matrix.
+
+### Changed
+
+- **Anti-Slop Sharp Desktop UI (`workforce-unslop`):** Replaced excessive `rounded-xl`/`rounded-full`/`backdrop-blur` styling with crisp architectural geometry (`0px` for rails/cards/pages/tabs, `2px` for buttons/inputs, `4px` for dialogs).
+- **Deduplicated Controls:** Removed duplicate `Tools`/`Metadata` buttons from the right utility rail, removed the top-bar `EN/TR` toggle (moved into Settings), and unified `⌘K` with the single ribbon search/command box.
+- **Bolder Walkthrough Spotlight Frame:** Added a high-contrast `3px solid #D95D39` border + outer white outline around every highlighted tour region.
+- **Centered Stacked README Logo:** Replaced the left-drifting horizontal banner with centered `logo-mark.svg` above centered `<h1>PDFCake</h1>`.
+
+### Verified
+
+- **Rust Unit Tests (`cargo test`):** `11 passed; 0 failed` (including new watermark, header/footer, text extraction, LCS diff, and locale JSON validation tests).
+- **Frontend Verification:** `svelte-check` (`0 errors`), `vitest run` (`14 passed (14)`), `vite build` clean.
+- **Headless Edge Visual Check:** Verified sharp corners, zero duplicate controls, bold walkthrough border, and Settings modal layout.
+
+---
+
 ## [0.4.0] — Low-RAM 1px Virtualization, Selectable Text, Walkthrough, Installer Languages & New PDF Icon
 
 ### Added

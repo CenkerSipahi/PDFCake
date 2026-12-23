@@ -18,6 +18,13 @@ pub fn run() {
             pdf_ops::check_for_updates,
             pdf_ops::get_startup_files,
             pdf_ops::get_initial_language,
+            pdf_ops::list_installed_languages,
+            pdf_ops::load_installed_language_pack,
+            pdf_ops::download_language_pack,
+            pdf_ops::add_watermark_pdf,
+            pdf_ops::add_header_footer_pdf,
+            pdf_ops::extract_pdf_text_rust,
+            pdf_ops::compare_pdfs_rust,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PDFCake");

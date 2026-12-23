@@ -26,8 +26,8 @@
       info = await checkForUpdates();
     } catch (err) {
       info = {
-        currentVersion: '0.4.0',
-        latestVersion: '0.4.0',
+        currentVersion: '0.5.0',
+        latestVersion: '0.5.0',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
@@ -39,16 +39,16 @@
 </script>
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-label={$t.updateTitle} class="w-full max-w-[440px] rounded-xl border border-line bg-surface shadow-popover">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 " role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-label={$t.updateTitle} class="w-full max-w-[440px] rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <span class="text-sm font-semibold text-ink">{$t.updateTitle}</span>
         <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}><X size={15} /></button>
       </div>
       <div class="space-y-3 p-4 text-xs">
         <div class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-canvas p-3">
-          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.4.0'}</strong></div>
-          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.4.0'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.0'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.0'}</strong></div>
         </div>
         {#if info}
           <p class="font-medium text-ink">{info.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>

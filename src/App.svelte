@@ -10,6 +10,7 @@
   import PageToolsModal, { type ToolsTab } from './lib/components/PageToolsModal.svelte';
   import PdfViewport from './lib/components/PdfViewport.svelte';
   import ProtectModal, { type ProtectTab } from './lib/components/ProtectModal.svelte';
+  import SettingsModal from './lib/components/SettingsModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import SignatureModal from './lib/components/SignatureModal.svelte';
   import SignCertModal from './lib/components/SignCertModal.svelte';
@@ -162,6 +163,7 @@
   let convertOpen = $state(false);
   let certSignOpen = $state(false);
   let updateOpen = $state(false);
+  let settingsOpen = $state(false);
   let bookView = $state(false);
 
   // Password prompt when opening an encrypted PDF
@@ -723,6 +725,9 @@
       case 'check-updates':
         updateOpen = true;
         break;
+      case 'settings':
+        settingsOpen = true;
+        break;
       case 'tour':
         void handleStartTourManually();
         break;
@@ -871,6 +876,7 @@
       else if (convertOpen) convertOpen = false;
       else if (certSignOpen) certSignOpen = false;
       else if (updateOpen) updateOpen = false;
+      else if (settingsOpen) settingsOpen = false;
       else if (passwordPrompt) passwordPrompt = null;
       else if (searchOpen) searchOpen = false;
     }
@@ -930,6 +936,7 @@
     onSaveAs={() => void handleSave(true)}
     onPrint={handlePrint}
     onStartTour={() => void handleStartTourManually()}
+    onOpenSettings={() => (settingsOpen = true)}
   />
 
   <div class="flex min-h-0 flex-1 overflow-hidden">
@@ -982,8 +989,6 @@
         recentFiles = [];
       }}
       onRestoreSession={() => void handleRestoreSession()}
-      onOpenTools={() => openTools(activeTab ? 'split' : 'merge')}
-      onOpenMetadata={() => (metadataOpen = true)}
       onOpenSignature={() => (signatureOpen = true)}
       onApplyRedactions={() => void handleApplyRedactions()}
       onAddAnnotation={handleAddAnnotation}
@@ -1113,6 +1118,15 @@
   <UpdateModal
     open={updateOpen}
     onClose={() => (updateOpen = false)}
+  />
+
+  <SettingsModal
+    open={settingsOpen}
+    {theme}
+    onClose={() => (settingsOpen = false)}
+    onToggleTheme={handleToggleTheme}
+    onStartTour={() => void handleStartTourManually()}
+    onStatus={showStatus}
   />
 
   <LanguageSetupModal

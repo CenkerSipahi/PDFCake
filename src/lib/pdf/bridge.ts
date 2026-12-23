@@ -3,6 +3,7 @@ import type {
   CompressProfile,
   CompressResult,
   OcrResult,
+  PageDiffResult,
   PagePlanItem,
   PdfMetadata,
   UpdateInfo,
@@ -373,8 +374,8 @@ export async function runPageOcr(
 
 export async function checkForUpdates(): Promise<UpdateInfo> {
   const fallback: UpdateInfo = {
-    currentVersion: '0.4.0',
-    latestVersion: '0.4.0',
+    currentVersion: '0.5.0',
+    latestVersion: '0.5.0',
     hasUpdate: false,
     releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
     releaseNotes: '',
@@ -387,11 +388,11 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const res = await fetch('https://api.github.com/repos/CenkerSipahi/PDFCake/releases/latest');
     if (!res.ok) return { ...fallback, releaseNotes: `GitHub returned HTTP ${res.status}.` };
     const data = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
-    const latest = (data.tag_name ?? '0.4.0').replace(/^[vV]/, '');
+    const latest = (data.tag_name ?? '0.5.0').replace(/^[vV]/, '');
     return {
-      currentVersion: '0.4.0',
+      currentVersion: '0.5.0',
       latestVersion: latest,
-      hasUpdate: latest !== '0.4.0' && latest.localeCompare('0.4.0', undefined, { numeric: true }) > 0,
+      hasUpdate: latest !== '0.5.0' && latest.localeCompare('0.5.0', undefined, { numeric: true }) > 0,
       releaseUrl: data.html_url ?? fallback.releaseUrl,
       releaseNotes: (data.body ?? '').slice(0, 800),
     };
@@ -447,4 +448,139 @@ export async function getInitialLanguage(): Promise<'en' | 'tr' | null> {
   } catch {
     return null;
   }
+}
+
+export async function listInstalledLanguages(): Promise<Array<'en' | 'tr'>> {
+  if (!isTauri()) return ['en'];
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const langs = await invoke<string[]>('list_installed_languages');
+    return langs.filter((l): l is 'en' | 'tr' => l === 'en' || l === 'tr');
+  } catch {
+    return [];
+  }
+}
+
+export async function loadInstalledLanguagePack(
+  code: 'en' | 'tr',
+): Promise<Record<string, string> | null> {
+  if (!isTauri()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const raw = await invoke<string>('load_installed_language_pack', { lang: code });
+    return JSON.parse(raw) as Record<string, string>;
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadLanguagePack(
+  code: 'en' | 'tr',
+): Promise<{ pack: Record<string, string>; source: 'github' | 'bundled' }> {
+  if (isTauri()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const raw = await invoke<string>('download_language_pack', { lang: code });
+      return { pack: JSON.parse(raw) as Record<string, string>, source: 'github' };
+    } catch {
+      // Fall back to remote raw fetch or bundled lazy chunk if offline/private repo
+    }
+  }
+  const url = `https://raw.githubusercontent.com/CenkerSipahi/PDFCake/main/locales/${code}.json`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as Record<string, string>;
+  return { pack: json, source: 'github' };
+}
+
+export async function addWatermark(
+  source: { bytes: Uint8Array; filePath?: string },
+  opts: {
+    text: string;
+    opacity?: number;
+    angle?: number;
+    fontSize?: number;
+    color?: string;
+    pageRange?: string;
+    pageIndices?: number[];
+  },
+  outputPath?: string,
+): Promise<Uint8Array> {
+  if (isTauri() && source.filePath && outputPath) {
+    const [{ invoke }, { readFile }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    await invoke('add_watermark_pdf', {
+      inputPath: source.filePath,
+      outputPath,
+      text: opts.text,
+      opacity: opts.opacity ?? 0.22,
+      angle: opts.angle ?? 45,
+      fontSize: opts.fontSize ?? 48,
+      pageIndices: opts.pageIndices ?? null,
+    });
+    return new Uint8Array(await readFile(outputPath));
+  }
+  const { addWatermarkToPdf } = await import('./webOps');
+  return addWatermarkToPdf(source.bytes, opts);
+}
+
+export async function addHeaderFooter(
+  source: { bytes: Uint8Array; filePath?: string },
+  opts: {
+    headerLeft?: string;
+    headerCenter?: string;
+    headerRight?: string;
+    footerLeft?: string;
+    footerCenter?: string;
+    footerRight?: string;
+    fontSize?: number;
+    color?: string;
+  },
+  outputPath?: string,
+): Promise<Uint8Array> {
+  if (isTauri() && source.filePath && outputPath) {
+    const [{ invoke }, { readFile }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-fs'),
+    ]);
+    await invoke('add_header_footer_pdf', {
+      inputPath: source.filePath,
+      outputPath,
+      headerLeft: opts.headerLeft ?? '',
+      headerCenter: opts.headerCenter ?? '',
+      headerRight: opts.headerRight ?? '',
+      footerLeft: opts.footerLeft ?? '',
+      footerCenter: opts.footerCenter ?? '',
+      footerRight: opts.footerRight ?? '',
+      fontSize: opts.fontSize ?? 9,
+    });
+    return new Uint8Array(await readFile(outputPath));
+  }
+  const { addHeaderFooterToPdf } = await import('./webOps');
+  return addHeaderFooterToPdf(source.bytes, opts);
+}
+
+export async function extractPdfText(
+  source: { filePath?: string },
+): Promise<string[] | null> {
+  if (isTauri() && source.filePath) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<string[]>('extract_pdf_text_rust', { inputPath: source.filePath });
+  }
+  return null;
+}
+
+export async function comparePdfsRust(
+  pathA?: string,
+  pathB?: string,
+): Promise<PageDiffResult[] | null> {
+  if (isTauri() && pathA && pathB) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<PageDiffResult[]>('compare_pdfs_rust', { pathA, pathB });
+  }
+  return null;
 }

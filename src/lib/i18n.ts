@@ -33,6 +33,21 @@ async function ensureDictionary(code: Language): Promise<Record<TranslationKey, 
   const existing = loadedDicts[code];
   if (existing) return existing;
 
+  // Prefer a downloaded disk pack in Tauri if available
+  try {
+    const { loadInstalledLanguagePack, isTauri } = await import('./pdf/bridge');
+    if (isTauri()) {
+      const diskPack = await loadInstalledLanguagePack(code);
+      if (diskPack) {
+        const merged = { ...fallbackEn, ...diskPack } as Record<TranslationKey, string>;
+        loadedDicts[code] = merged;
+        return merged;
+      }
+    }
+  } catch {
+    // Fall back to bundled lazy chunk
+  }
+
   if (code === 'tr') {
     const mod = await import('./locales/tr');
     loadedDicts.tr = mod.tr;
@@ -48,7 +63,6 @@ const initialCode = readSavedLanguage() ?? 'en';
 export const lang = writable<Language>(initialCode);
 const activeDict = writable<Record<TranslationKey, string>>(fallbackEn);
 
-// Immediately load saved Turkish dictionary lazily on startup (English is synchronous fallback)
 if (initialCode === 'tr') {
   void ensureDictionary('tr').then((dict) => {
     if (get(lang) === 'tr') {
@@ -74,7 +88,7 @@ export async function initLanguage(installerLang?: Language | null): Promise<boo
   const saved = readSavedLanguage();
   const resolved = saved ?? installerLang ?? null;
   if (!resolved) {
-    return false; // Caller should show LanguageSetupModal
+    return false;
   }
   await setLanguage(resolved);
   return true;
@@ -85,6 +99,14 @@ export async function setLanguage(next: Language): Promise<void> {
   lang.set(next);
   activeDict.set(dict);
   persistLanguage(next);
+}
+
+export function applyDownloadedPack(code: Language, pack: Record<string, string>): void {
+  const merged = { ...fallbackEn, ...pack } as Record<TranslationKey, string>;
+  loadedDicts[code] = merged;
+  lang.set(code);
+  activeDict.set(merged);
+  persistLanguage(code);
 }
 
 export function toggleLanguage(): void {

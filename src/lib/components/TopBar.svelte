@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    Command,
     Eye,
     FileEdit,
     FilePlus2,
@@ -8,7 +7,6 @@
     FolderOpen,
     Home,
     Info,
-    Languages,
     Layers,
     Menu,
     Minus,
@@ -19,6 +17,7 @@
     Save,
     ScanText,
     Search,
+    Settings,
     Shield,
     Square,
     Copy,
@@ -32,7 +31,7 @@
     RefreshCw,
     Sparkles,
   } from 'lucide-svelte';
-  import { lang, t, toggleLanguage } from '../i18n';
+  import { t } from '../i18n';
   import { isTauri } from '../pdf/bridge';
   import type { PdfTab, ReadingFilter, ThemeMode } from '../types';
 
@@ -67,6 +66,7 @@
     onSaveAs: () => void;
     onPrint: () => void;
     onStartTour: () => void;
+    onOpenSettings: () => void;
   }
 
   let {
@@ -100,6 +100,7 @@
     onSaveAs,
     onPrint,
     onStartTour,
+    onOpenSettings,
   }: Props = $props();
 
   let menuOpen = $state(false);
@@ -208,7 +209,7 @@
       {#if menuOpen}
         <div
           role="menu"
-          class="absolute left-0 top-8 z-50 w-56 rounded-lg border border-line bg-surface py-1 text-xs shadow-popover"
+          class="absolute left-0 top-8 z-50 w-56 rounded-[2px] border border-line bg-surface py-1 text-xs shadow-popover"
         >
           <button type="button" onclick={() => runMenuAction(onOpenFiles)} class="flex w-full items-center justify-between px-3 py-1.5 text-left text-ink hover:bg-subtle">
             <span class="flex items-center gap-2"><FolderOpen size={13} /> {$t.openPdf}</span>
@@ -269,9 +270,8 @@
             {#if theme === 'dark'}<Sun size={13} />{:else}<Moon size={13} />{/if}
             {theme === 'dark' ? $t.themeLight : $t.themeDark}
           </button>
-          <button type="button" onclick={() => runMenuAction(toggleLanguage)} class="flex w-full items-center justify-between px-3 py-1.5 text-left text-ink hover:bg-subtle">
-            <span class="flex items-center gap-2"><Languages size={13} /> {$t.toggleLang}</span>
-            <span class="font-semibold text-ink-muted">{$lang.toUpperCase()}</span>
+          <button type="button" onclick={() => runMenuAction(onOpenSettings)} class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ink hover:bg-subtle">
+            <Settings size={13} /> {$t.settings}
           </button>
         </div>
       {/if}
@@ -311,7 +311,7 @@
         {@const isActive = !showingHome && activeTab?.id === tab.id}
         <div
           class={[
-            'group flex h-[30px] max-w-[210px] shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors',
+            'group flex h-[30px] max-w-[210px] shrink-0 items-center gap-1.5 rounded-none border border-b-0 px-2.5 text-xs transition-colors',
             isActive
               ? 'border-line bg-canvas font-medium text-ink'
               : 'border-transparent bg-transparent text-ink-muted hover:bg-subtle/70 hover:text-ink',
@@ -345,7 +345,7 @@
       <button
         type="button"
         onclick={onOpenFiles}
-        class="mb-0.5 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-md border border-line/70 bg-canvas/50 px-2 text-[11px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        class="mb-0.5 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-[2px] border border-line/70 bg-canvas/50 px-2 text-[11px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
         title={`${$t.newTabTooltip} (Ctrl+O)`}
         aria-label={$t.openPdf}
       >
@@ -357,12 +357,12 @@
       <div class="h-7 min-w-[24px] flex-1" data-tauri-drag-region></div>
     </div>
 
-    <!-- Right utility toggles + custom Acrobat-style window controls -->
+    <!-- Right utility toggles + custom Acrobat-style window controls (deduplicated) -->
     <div class="flex shrink-0 items-center gap-0.5">
       <button
         type="button"
         onclick={onToggleTheme}
-        class="inline-flex h-7 w-7 items-center justify-center rounded text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
         title={theme === 'dark' ? $t.themeLight : $t.themeDark}
         aria-label={$t.toggleTheme}
       >
@@ -371,24 +371,12 @@
 
       <button
         type="button"
-        onclick={toggleLanguage}
-        class="inline-flex h-7 items-center justify-center rounded px-1.5 text-[10px] font-semibold tracking-wide text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
-        title={$t.toggleLang}
-        aria-label={$t.toggleLang}
+        onclick={onOpenSettings}
+        class="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        title={$t.settings}
+        aria-label={$t.settings}
       >
-        {$lang.toUpperCase()}
-      </button>
-
-      <button
-        type="button"
-        data-tour="command-palette"
-        onclick={onOpenPalette}
-        class="mr-1 inline-flex h-6 items-center gap-0.5 rounded border border-line bg-canvas px-1.5 text-[10px] font-medium text-ink-muted transition-colors hover:text-ink"
-        title={`${$t.commandPalette} (Ctrl+K)`}
-        aria-label={$t.commandPalette}
-      >
-        <Command size={10} strokeWidth={2} />
-        <span>K</span>
+        <Settings size={13} strokeWidth={1.8} />
       </button>
 
       <!-- Custom Frameless Window Controls -->
@@ -514,9 +502,10 @@
     <div class="flex shrink-0 items-center gap-1.5">
       <button
         type="button"
+        data-tour="command-palette"
         onclick={() => (activeTab ? onOpenSearch() : onOpenPalette())}
-        class="hidden h-7 items-center gap-2 rounded-full border border-line bg-canvas px-3 text-xs text-ink-muted transition-colors hover:border-ink-muted/50 hover:text-ink md:inline-flex"
-        title={$t.findTextOrTools}
+        class="hidden h-7 items-center gap-2 rounded-[2px] border border-line bg-canvas px-3 text-xs text-ink-muted transition-colors hover:border-ink-muted/50 hover:text-ink md:inline-flex"
+        title={`${$t.findTextOrTools} (Ctrl+K / Ctrl+F)`}
       >
         <span>{$t.findTextOrTools}</span>
         <Search size={12} strokeWidth={2} />
@@ -569,7 +558,7 @@
           type="button"
           onclick={onSave}
           disabled={saving}
-          class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-accent-solid px-3.5 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-60"
+          class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[2px] bg-accent-solid px-3.5 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-60"
           title={`${$t.save} (Ctrl+S)`}
         >
           <Save size={12} strokeWidth={2} />

@@ -370,4 +370,18 @@ export const tr: Record<TranslationKey, string> = {
   langSetupTitle: 'Dilinizi seçin',
   langSetupSubtitle: 'PDFCake arayüz dilini seçin. Belleğe yalnızca seçtiğiniz dil paketi yüklenir.',
   langSetupContinue: 'Devam et',
+  // v0.5.0 Settings & GitHub Language Packs
+  settings: 'Ayarlar',
+  cmdSettings: 'Ayarları aç',
+  settingsLanguageTitle: 'Arayüz dili',
+  settingsLanguageDesc: 'Bellekte yalnızca aktif dil tutulur. Ek dil paketlerini doğrudan GitHub üzerinden indirebilirsiniz.',
+  settingsCurrentLang: 'Aktif dil',
+  settingsInstalled: 'Kurulu',
+  settingsUseLang: 'Etkinleştir',
+  settingsDownloadPack: 'GitHub’dan indir',
+  settingsDownloading: 'İndiriliyor...',
+  settingsPackLoaded: 'Dil paketi etkinleştirildi.',
+  settingsPackError: 'Dil paketi GitHub’dan indirilemedi (çevrimdışı veya özel depo). Yerel paket kullanıldı.',
+  settingsAppearanceTitle: 'Görünüm',
+  settingsWalkthroughTitle: 'Uygulama turu',
 };

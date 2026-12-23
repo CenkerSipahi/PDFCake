@@ -1,0 +1,18 @@
+{
+  "edition": "web-pwa",
+  "version": "0.5.0",
+  "entry": "../index.html",
+  "buildCommand": "npm run build",
+  "outputDir": "../dist",
+  "bridgeFile": "../src/lib/pdf/bridge.ts",
+  "webEngineFile": "../src/lib/pdf/webOps.ts",
+  "viewerFile": "../src/lib/pdf/viewerEngine.ts",
+  "license": "MIT",
+  "serverRequired": false,
+  "desktopOnlyFeatures": [
+    "aes256_encrypt_decrypt",
+    "os_file_associations",
+    "native_tesseract_cli",
+    "nsis_installer_language_hook"
+  ]
+}

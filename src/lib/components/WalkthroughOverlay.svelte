@@ -160,19 +160,19 @@
 
 {#if open}
   <div class="fixed inset-0 z-[65]" role="dialog" aria-modal="true" aria-label={$t.guidedTour}>
-    <!-- Spotlight cutout using massive box-shadow -->
+    <!-- Spotlight cutout with bold high-contrast border frame -->
     {#if rect}
       <div
-        class="pointer-events-none fixed rounded-lg ring-2 ring-accent transition-all duration-200"
-        style={`top: ${rect.top}px; left: ${rect.left}px; width: ${rect.width}px; height: ${rect.height}px; box-shadow: 0 0 0 9999px rgba(15, 17, 22, 0.56);`}
+        class="pointer-events-none fixed rounded-none border-[3px] border-[#D95D39] transition-all duration-200"
+        style={`top: ${rect.top}px; left: ${rect.left}px; width: ${rect.width}px; height: ${rect.height}px; outline: 2px solid rgba(255, 255, 255, 0.9); outline-offset: 2px; box-shadow: 0 0 0 9999px rgba(15, 17, 22, 0.62);`}
       ></div>
     {:else}
       <div class="fixed inset-0 bg-black/55"></div>
     {/if}
 
-    <!-- Popover card -->
+    <!-- Sharp desktop popover card -->
     <div
-      class="fixed z-[66] rounded-xl border border-line bg-surface p-4 text-ink shadow-popover transition-all duration-200"
+      class="fixed z-[66] rounded-[4px] border border-line bg-surface p-4 text-ink shadow-popover transition-all duration-200"
       style={cardStyle}
     >
       <div class="flex items-start justify-between gap-2">
@@ -207,7 +207,7 @@
             type="button"
             disabled={stepIndex === 0}
             onclick={back}
-            class="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2.5 text-xs text-ink hover:bg-subtle disabled:opacity-35"
+            class="inline-flex h-7 items-center gap-1 rounded-[2px] border border-line px-2.5 text-xs text-ink hover:bg-subtle disabled:opacity-35"
           >
             <ChevronLeft size={13} />
             {$t.tourBack}
@@ -215,7 +215,7 @@
           <button
             type="button"
             onclick={next}
-            class="inline-flex h-7 items-center gap-1 rounded-md bg-accent-solid px-3 text-xs font-medium text-accent-ink hover:bg-accent-hover"
+            class="inline-flex h-7 items-center gap-1 rounded-[2px] bg-accent-solid px-3 text-xs font-medium text-accent-ink hover:bg-accent-hover"
           >
             {stepIndex === steps.length - 1 ? $t.tourFinish : $t.tourNext}
             {#if stepIndex < steps.length - 1}

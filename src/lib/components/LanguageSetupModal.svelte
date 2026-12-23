@@ -13,12 +13,12 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+    class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 "
     role="dialog"
     aria-modal="true"
     aria-label="Choose your language / Dilinizi seçin"
   >
-    <div class="w-full max-w-[440px] rounded-2xl border border-line bg-surface p-6 shadow-popover">
+    <div class="w-full max-w-[440px] rounded-[4px] border border-line bg-surface p-6 shadow-popover">
       <div class="flex items-center gap-3">
         <img src="/brand/logo-mark.svg" alt="PDFCake" class="h-10 w-10 shrink-0" draggable="false" />
         <div>
@@ -34,7 +34,7 @@
           type="button"
           onclick={() => (selected = 'en')}
           class={[
-            'flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors',
+            'flex flex-col items-start rounded-[4px] border p-3.5 text-left transition-colors',
             selected === 'en'
               ? 'border-accent bg-accent-soft text-ink'
               : 'border-line bg-canvas text-ink-muted hover:border-ink-muted/60 hover:text-ink',
@@ -51,7 +51,7 @@
           type="button"
           onclick={() => (selected = 'tr')}
           class={[
-            'flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors',
+            'flex flex-col items-start rounded-[4px] border p-3.5 text-left transition-colors',
             selected === 'tr'
               ? 'border-accent bg-accent-soft text-ink'
               : 'border-line bg-canvas text-ink-muted hover:border-ink-muted/60 hover:text-ink',

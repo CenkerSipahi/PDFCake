@@ -318,7 +318,7 @@
               ondrop={(e) => handleDrop(pageNum, e)}
               ondragend={handleDragEnd}
               class={[
-                'group relative flex flex-col items-center rounded-md border p-2 transition-colors',
+                'group relative flex flex-col items-center rounded-none border p-2 transition-colors',
                 isCurrent || isDragOver ? 'border-accent' : 'border-line hover:border-ink-muted',
                 isDragOver ? 'bg-accent-soft' : isCurrent ? 'bg-canvas' : '',
               ].join(' ')}
@@ -326,7 +326,7 @@
               <button
                 type="button"
                 onclick={() => onJumpPage(pageNum)}
-                class="flex min-h-[140px] w-full items-center justify-center overflow-hidden rounded bg-white shadow-sm focus:outline-none"
+                class="flex min-h-[140px] w-full items-center justify-center overflow-hidden rounded-none bg-white shadow-sm focus:outline-none"
                 aria-label={`${$t.pageLabel} ${pageNum}`}
                 aria-current={isCurrent ? 'page' : undefined}
               >

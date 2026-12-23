@@ -27,6 +27,7 @@
     ScanText,
     Scissors,
     Search,
+    Settings,
     Shield,
     ShieldOff,
     Sparkles,
@@ -48,6 +49,7 @@
     | 'cert-sign'
     | 'book-view'
     | 'check-updates'
+    | 'settings'
     | 'tour'
     | 'forms'
     | 'signature'
@@ -106,6 +108,7 @@
     { id: 'cert-sign', label: $t.cmdCertSign, icon: Award },
     { id: 'book-view', label: $t.cmdBookView, requiresDoc: true, icon: BookOpen },
     { id: 'check-updates', label: $t.cmdCheckUpdates, icon: RefreshCw },
+    { id: 'settings', label: $t.cmdSettings, icon: Settings },
     { id: 'tour', label: $t.cmdTour, icon: Sparkles },
     { id: 'forms', label: $t.cmdForms, requiresDoc: true, icon: ClipboardList },
     { id: 'signature', label: $t.cmdSignature, requiresDoc: true, icon: PenTool },
@@ -184,7 +187,7 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[12vh] backdrop-blur-[1px]"
+    class="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[12vh] "
     role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) onClose();
@@ -194,7 +197,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={$t.commandPalette}
-      class="w-full max-w-[520px] overflow-hidden rounded-xl border border-line bg-surface shadow-popover"
+      class="w-full max-w-[520px] overflow-hidden rounded-[4px] border border-line bg-surface shadow-popover"
     >
       <div class="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
         <Search size={16} class="shrink-0 text-ink-muted" strokeWidth={1.75} />

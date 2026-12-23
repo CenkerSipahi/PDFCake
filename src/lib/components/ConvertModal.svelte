@@ -1,7 +1,7 @@
 <script lang="ts">
   import { FileCode2, FileText, Image, Plus, Trash2, X } from 'lucide-svelte';
   import { t } from '../i18n';
-  import { savePdfBytes, saveTextFile } from '../pdf/bridge';
+  import { extractPdfText, savePdfBytes, saveTextFile } from '../pdf/bridge';
   import { extractAllPagesText, type LoadedPdfDocument } from '../pdf/viewerEngine';
   import type { PdfTab } from '../types';
 
@@ -99,7 +99,10 @@
     if (!activeDoc) return;
     busy = true;
     try {
-      const pages = await extractAllPagesText(activeDoc);
+      const rustPages = activeTab?.filePath
+        ? await extractPdfText({ filePath: activeTab.filePath })
+        : null;
+      const pages = rustPages ?? (await extractAllPagesText(activeDoc));
       extractedText = pages.map((p, i) => `## Page ${i + 1}\n\n${p}`).join('\n\n---\n\n');
     } catch (err) {
       onStatus(String(err), true);
@@ -118,8 +121,8 @@
 </script>
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-label={$t.convertTitle} class="flex max-h-[86vh] w-full max-w-[600px] flex-col rounded-xl border border-line bg-surface shadow-popover">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 " role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-label={$t.convertTitle} class="flex max-h-[86vh] w-full max-w-[600px] flex-col rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <span class="text-sm font-semibold text-ink">{$t.convertTitle}</span>
         <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}><X size={15} /></button>
