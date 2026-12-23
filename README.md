@@ -24,17 +24,17 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.4.0 animated walkthrough demo" width="840" />
+  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.5.2 animated walkthrough demo" width="840" />
 </p>
 
 ---
 
 ## Documentation Hub / Dokümantasyon (PDF)
 
-| Language | How It Works | Features | Marketing & Launch Kit | Acrobat Comparison | Why Rust? |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **English** | [HOW_IT_WORKS.pdf](docs/en/HOW_IT_WORKS.pdf) | [FEATURES.pdf](docs/en/FEATURES.pdf) | [MARKETING.pdf](docs/en/MARKETING.pdf) | [ACROBAT_COMPARISON.pdf](docs/en/ACROBAT_COMPARISON.pdf) | [WHY_RUST.pdf](docs/en/WHY_RUST.pdf) |
-| **Türkçe** | [NASIL_CALISIR.pdf](docs/tr/NASIL_CALISIR.pdf) | [OZELLIKLER.pdf](docs/tr/OZELLIKLER.pdf) | [PAZARLAMA.pdf](docs/tr/PAZARLAMA.pdf) | [ACROBAT_KARSILASTIRMA.pdf](docs/tr/ACROBAT_KARSILASTIRMA.pdf) | [NEDEN_RUST.pdf](docs/tr/NEDEN_RUST.pdf) |
+| Language | How It Works | Features | Acrobat Comparison |
+| :--- | :--- | :--- | :--- |
+| **English** | [HOW_IT_WORKS.pdf](docs/en/HOW_IT_WORKS.pdf) | [FEATURES.pdf](docs/en/FEATURES.pdf) | [ACROBAT_COMPARISON.pdf](docs/en/ACROBAT_COMPARISON.pdf) |
+| **Türkçe** | [NASIL_CALISIR.pdf](docs/tr/NASIL_CALISIR.pdf) | [OZELLIKLER.pdf](docs/tr/OZELLIKLER.pdf) | [ACROBAT_KARSILASTIRMA.pdf](docs/tr/ACROBAT_KARSILASTIRMA.pdf) |
 
 - [Web / PWA Edition Archive (`web-edition/`)](web-edition/README.md) — client-side browser build guide
 - [Changelog & Release History](CHANGELOG.md)
@@ -53,11 +53,13 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 
 - **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
 - **Native Rust Backend + Clean Web Abstraction:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`) run in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) preserves a clean `pdf-lib` fallback (`webOps.ts`) for in-memory edits and optional future web/PWA publishing.
-- **Ultra-Low-RAM 1-Pixel Virtualization & Sleeping Tabs:** Only pages and sidebar thumbnails with **at least 1 pixel visible** inside the viewport are rendered (`rootMargin: '0px'`, `threshold: 0`). Off-screen canvases and text layers are immediately evicted (`36 MB` main / `6 MB` thumbnail LRU budgets), inactive background tabs destroy their PDF.js proxies until refocused, and heavy modules (`pdf-lib`, `node-forge`, `tesseract.js`, and inactive locale packs) load lazily on demand.
-- **Selectable PDF Text & Black-Canvas Prevention:** Visible pages mount a synchronized PDF.js `TextLayer` (active in cursor mode) for smooth copy/paste, while GPU-safe canvas backing-store caps (`3072 px` / `8M px`, DPR cap `1.5`) and `alpha: true` contexts prevent black pages at high zoom (`250%–300%`).
-- **Single-Language Setup Across OS Installers:** Windows NSIS installers present a native **English / Türkçe** language selector and pass the chosen language to PDFCake on first launch (`hooks.nsh` → `install-lang.txt`). On macOS (`.dmg`) and Linux (`.AppImage`/`.deb`/`.rpm`) where packages have no native interactive wizard, a clean first-run language picker loads **only** the selected language pack into memory.
+- **Discord-Inspired Dark Mode & 4 Color Palettes:** Switch between Light and Dark themes plus four customizable palettes (*Crimson Mint* default, *Nordic Dusk*, *Sky Porcelain*, and *Berry Lavender*) in **Settings → Customization**.
+- **Single-Instance IPC & Window-Wide Drag-and-Drop:** Opening a PDF via Windows **"Open With"** or dropping a `.pdf` anywhere onto the window opens it immediately in a **new tab** inside your existing running instance (`tauri-plugin-single-instance` + native OS `onDragDropEvent`).
+- **Crisp 2× Rendering & Zero-Flicker Scroll Buffer:** Double-buffered offscreen rendering with a minimum `2.0×` supersampling floor (`MAX_VIEWPORT_DPR = 2.5`, `MAX_CANVAS_PIXELS = 16M`), `±1` adjacent page pre-rendering, a `96 MB` LRU canvas cache, and `600ms` off-screen eviction debounce keep pages razor-sharp and flicker-free during rapid scrolling or annotation dragging.
+- **Docked Non-Overlapping Workspace:** Left quick-tools rail and right utility rail sit in docked flex columns that never cover PDF pages, with an always-visible vertical `50%–200%` zoom slider and a **Gapless (Comic)** reading mode toggle.
+- **Word-Style Edit Ribbon & Edge-Style Highlighting:** Includes `Ctrl+Z` / `Ctrl+Y` Undo/Redo, font size/bold/color controls, draggable/resizable text & image watermarks, a 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), and movable annotations in cursor mode.
+- **Selectable PDF Text & Wide Split Settings:** Visible pages mount a synchronized PDF.js `TextLayer` for smooth copy/paste. The 5-section **Settings** modal manages *General*, *Customization*, *GitHub Language Packs* (`English` / `Türkçe`), *Shortcuts*, and *Updates & Changelog*.
 - **Permissive Open-Source Stack:** MIT-licensed with **zero AGPL/GPL core dependencies**.
-- **Bilingual Interface & On-Demand GitHub Language Packs:** Installers let you pick your language (`English` / `Türkçe`) during setup (`-setup.exe` NSIS) or first run. Inside **Settings**, you can download additional language packs directly from GitHub (`locales/{lang}.json`) so only your active language stays in memory.
 
 ---
 
@@ -74,72 +76,57 @@ PDFCake runs native PDF operations (**merge, split, transform, compress, metadat
 | C++ / Qt | ~25–50 MB | ~40–80 MB | Fast | Manual (risk of UAF/overflow) | Yes | Yes |
 | Java / JavaFX | ~80–150 MB | ~180–320 MB | Slow (2–4s) | GC (JVM) | Yes | Manual |
 
-*Typical ranges shown for desktop apps bundling a PDF viewer; see the full illustrated report with SVG bar charts in [WHY_RUST.pdf (EN)](docs/en/WHY_RUST.pdf) and [NEDEN_RUST.pdf (TR)](docs/tr/NEDEN_RUST.pdf).*
+*Typical ranges shown for desktop apps bundling a PDF viewer.*
 
 ---
 
 ## First-Run Walkthrough & Workspace Guide
 
-On first launch (after selecting your language), PDFCake opens a built-in **6-step interactive spotlight tour** pointing directly to every part of the workspace. You can replay it anytime from **Menu → Guided tour** or the **Command Palette (`Ctrl+K`)**.
+PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-page thumbnails and file paths). The first time you open any PDF, PDFCake launches a built-in **6-step interactive spotlight tour** with a single crisp accent border pointing to every workspace area. You can replay it anytime from **Menu → Guided tour**, **Settings → General**, or the **Command Palette (`Ctrl+T` / `Ctrl+K`)**.
 
 <p align="center">
-  <img src="docs/assets/walkthrough.png" alt="PDFCake v0.4.0 first-run interactive walkthrough" width="760" />
+  <img src="docs/assets/walkthrough.png" alt="PDFCake v0.5.2 first-PDF interactive walkthrough" width="760" />
 </p>
 
 | Step | Area | What You Can Do |
 | :---: | :--- | :--- |
-| **1** | **Titlebar & Integrated Tabs** | Switch between open PDFs inside the custom window bar, open the Menu, or return Home to recent files. |
-| **2** | **Action Ribbon** | Launch Edit Studio, Convert, Compare, Batch, X.509 Cert Sign, E-Sign, Protect, and Forms. |
-| **3** | **Sidebar (Thumbnails & Outline)** | Jump, rotate, extract, delete, or drag-reorder pages; only visible thumbnails occupy RAM. |
-| **4** | **Left Quick-Annotation Rail** | Switch between selectable text cursor, highlight, note, draw, text box, signature, and permanent redaction. |
-| **5** | **Right Utility Rail** | Toggle sidebar, switch to two-page book spread, jump to any page, rotate, fit width, or zoom (`Ctrl + Wheel`). |
-| **6** | **Command Palette (`Ctrl+K`)** | Run any action by keyboard or type `:page` (e.g. `:3`) to jump directly to a page. |
-
----
-
-## Logo Concept Picker
-
-PDFCake includes three SVG brand concepts under [`public/brand/concepts/`](public/brand/concepts) so contributors and users can compare directions alongside the active brand assets ([`logo-horizontal.svg`](public/brand/logo-horizontal.svg), [`logo-horizontal-dark.svg`](public/brand/logo-horizontal-dark.svg), [`logo-mark.svg`](public/brand/logo-mark.svg), [`favicon.svg`](public/brand/favicon.svg)):
-
-| Concept | Preview | Direction | SVG File |
-| :--- | :---: | :--- | :--- |
-| **Concept 1 — Layered Slice** *(finalized active brand mark)* | <img src="public/brand/concepts/concept-1-layered-slice.svg" alt="Concept 1: Layered Cake Page Slice" width="56" /> | Stacked paper & sponge layers with terracotta and golden-apricot warmth | [concept-1-layered-slice.svg](public/brand/concepts/concept-1-layered-slice.svg) |
-| **Concept 2 — Folded Ribbon** | <img src="public/brand/concepts/concept-2-folded-ribbon.svg" alt="Concept 2: Origami Folded P-Ribbon" width="56" /> | Origami "P" ribbon with a charcoal spine and folded dog-ear corner | [concept-2-folded-ribbon.svg](public/brand/concepts/concept-2-folded-ribbon.svg) |
-| **Concept 3 — Minimal Monogram** | <img src="public/brand/concepts/concept-3-minimal-monogram.svg" alt="Concept 3: Minimal Stacked Sheet Monogram" width="56" /> | Three cascading document sheets with a clean dog-ear fold | [concept-3-minimal-monogram.svg](public/brand/concepts/concept-3-minimal-monogram.svg) |
+| **1** | **Titlebar & Integrated Tabs** | Switch between open PDFs right inside the custom frameless window bar, open the Menu, or return Home. |
+| **2** | **Action Ribbon** | Launch Edit (sub-ribbon), Convert, Compare, Batch, X.509 Cert Sign, E-Sign, Protect, and Forms (hidden on Home). |
+| **3** | **Sidebar (Preview & Outline)** | Jump, rotate, extract, delete, or reorder pages; toggle anytime with **`Ctrl+B`**. |
+| **4** | **Left Quick-Annotation Rail** | Switch between cursor (drag annotations), 3-mode Highlight popup, note, pen popup, text, signature, and redaction. |
+| **5** | **Right Utility Rail** | Switch to two-page spread or Gapless (Comic) mode, jump pages, rotate, fit width, or drag the always-visible `50%–200%` zoom slider. |
+| **6** | **Find Tools (`Ctrl+T` / `Ctrl+K`)** | Run any command from keyboard or type `:page` (e.g. `:3`) to jump straight to a page. |
 
 ---
 
 ## Desktop Screenshots
 
-| Warm Paper (Light) Reader | Charcoal (Dark) + Soft Invert |
+| Home Screen (Discord Dark + Crimson Mint) | Crimson Mint (Light) Reader & Zoom Slider |
 | :---: | :---: |
-| ![PDFCake Warm Paper Light theme reader](docs/assets/light-reader.png) | ![PDFCake Charcoal Dark theme with Soft invert reading filter](docs/assets/dark-soft-invert.png) |
-| **Warm Sepia + Inline Search (`Ctrl+F`)** | **Command Palette (`Ctrl+K`)** |
-| ![PDFCake Warm sepia reading filter with inline search bar showing 1/9 matches](docs/assets/warm-sepia-search.png) | ![PDFCake Command Palette overlay in dark theme](docs/assets/command-palette.png) |
-| **Protect, Redact & Offline OCR Modal** | **Two-Page Book Spread** |
-| ![PDFCake Protect Redact and OCR modal](docs/assets/tools-protect.png) | ![PDFCake Two-page book spread](docs/assets/book-spread.png) |
-| **Edit Studio (Watermark / Header / Image)** | **X.509 PKCS#7 Cert Sign (`.p12`)** |
-| ![PDFCake Edit Studio modal](docs/assets/studio-edit.png) | ![PDFCake X.509 digital signature modal](docs/assets/tools-cert-sign.png) |
+| ![PDFCake v0.5.2 Home Screen in Discord Dark theme](docs/assets/home-dark.png) | ![PDFCake v0.5.2 Crimson Mint Light reader with vertical zoom slider](docs/assets/light-reader.png) |
+| **Edit Sub-Ribbon & 3-Mode Highlight Popup** | **Wide Split Settings & 4 Color Palettes** |
+| ![PDFCake v0.5.2 Word-style Edit ribbon and Highlight popup](docs/assets/edit-highlight.png) | ![PDFCake v0.5.2 Settings Customization with 4 palettes](docs/assets/settings-palettes.png) |
+| **Warm Sepia + Inline Search (`Ctrl+F`) Match List** | **Discord Dark + Soft Invert Filter** |
+| ![PDFCake v0.5.2 Warm Sepia reading filter with clickable search match list](docs/assets/warm-sepia-search.png) | ![PDFCake v0.5.2 Discord Dark theme with Soft Invert filter](docs/assets/dark-soft-invert.png) |
+| **Two-Page Book Spread** | **Command Palette (`Ctrl+T` / `Ctrl+K`)** |
+| ![PDFCake v0.5.2 Two-page book spread](docs/assets/book-spread.png) | ![PDFCake v0.5.2 Command Palette overlay](docs/assets/command-palette.png) |
 
-*Captured at `1280×820` running the built `v0.3.0` Acrobat-style interface.*
+*Captured at `1280×820` running PDFCake `v0.5.2`.*
 
 ---
 
 ## Key Features at a Glance
 
-- **Multi-Tab Reader & Sample Guide:** Open multiple local PDFs via native file dialogs or drag-and-drop, or launch the built-in sample guide (`pdfcake-sample-guide.pdf`).
-- **Reading Comfort:** Light (`Warm Paper`) and Dark (`Charcoal`) themes, plus three non-destructive reading filters (`Original`, `Warm sepia`, `Soft invert`).
-- **Navigation & Full-Text Search:** Collapsible sidebar with page thumbnails and PDF outline bookmarks, plus cross-page text search with snippets.
-- **Command Palette (`Ctrl/Cmd + K`):** Filter actions or type `:<page>` (for example `:12`) to jump directly to any page.
-- **Annotations:** Highlight, Sticky Note, Freehand Draw, and Text Label overlays with per-action undo, per-page clear, and PDF embedding on Save.
-- **Page & Document Studio:** Merge multiple PDFs, split/extract ranges (`1-3, 5, 7-9`), rotate pages in 90° increments, delete pages, drag-and-drop reorder thumbnails, and export individual pages as `PNG` or `JPEG` (`1x`, `1.5x`, `2x`, `3x`).
-- **Metadata Inspection & Stripping:** View PDF Info fields (`Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, page count) and strip both trailer `Info` and XMP `Metadata` streams into a clean copy.
-
-- **Acrobat-Style Frameless UI:** Custom 2-row titlebar with integrated PDF tabs, Menu dropdown, Home / Recent Files dashboard, custom Minimize/Maximize/Close window controls, floating left quick-tools rail, right utility rail, and smooth **`Ctrl + Mouse Wheel`** zoom.
-- **Compression, Forms & E-Sign:** Optimize PDFs (`Web` / `Balanced` / `Print` profiles), inspect/fill/flatten AcroForm fields, and stamp reusable Draw/Type/PNG signatures.
-- **Edit Studio, PDF Diff & Book View:** Add angled watermarks, dynamic `{page}/{total}` headers/footers, PNG/JPEG images, and styled text boxes; compare any two PDFs with per-page LCS line diff; toggle side-by-side **two-page book spread** with cancelable PDF.js rendering.
-- **Batch Studio & Conversion Hub:** Run Compress / Metadata Strip / Watermark / AES-256 Encrypt across multiple PDFs in one pass; convert Images → PDF, Markdown → PDF, and PDF → TXT / Markdown.
-- **X.509 PKCS#7 Digital Signatures (`.p12`) & Update Checker:** Generate self-signed RSA-2048 `.p12` certificates, apply real detached SHA-256 PKCS#7 PDF signatures with `/ByteRange`, detect tampered bytes, and check GitHub Releases for updates via Rust `reqwest`.
+- **Multi-Tab Reader & Home Dashboard:** Launches on a clean Home Screen with first-page thumbnail recent file cards and full paths; open PDFs via file dialogs, Windows **"Open With"** (single-instance new tab), or dragging `.pdf` files anywhere onto the window.
+- **Reading Comfort & 4 Color Palettes:** Light and Discord-inspired Dark themes with four customizable palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*), three non-destructive reading filters (`Original`, `Warm sepia`, `Soft invert`), two-page book spread, and **Gapless (Comic)** mode.
+- **Navigation & Clickable Search (`Ctrl+F`):** Collapsible `Preview` & Outline sidebar (`Ctrl+B`), `←` / `→` single-page navigation, always-visible vertical `50%–200%` zoom slider, and inline text search with a clickable match list and page highlight ring.
+- **Command Palette / Find Tools (`Ctrl+T` / `Ctrl+K`):** Filter actions by keyboard or type `:<page>` (for example `:12`) to jump directly to any page.
+- **Rich Annotations & Word-Style Edit Sub-Ribbon:** Edge-style 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), customizable Freehand Pen popup, Sticky Notes, styled Text Boxes, draggable/movable annotations, `Ctrl+Z` / `Ctrl+Y` Undo/Redo, and interactive draggable/resizable text or image **Watermarks**.
+- **Page & Document Studio:** Merge multiple PDFs, split/extract ranges (`1-3, 5, 7-9`), rotate pages in 90° increments, delete pages, reorder pages, and export individual pages as `PNG` or `JPEG` (`1x`, `1.5x`, `2x`, `3x`).
+- **Metadata, Compression, Forms & E-Sign:** Inspect/strip Info & XMP metadata, optimize PDFs (`Web` / `Balanced` / `Print`), fill/flatten AcroForm fields, and stamp reusable Draw/Type/PNG signatures.
+- **Docked Frameless Desktop UI:** Custom 2-row titlebar with integrated PDF tabs, Menu dropdown, custom Minimize/Maximize/Close window controls, docked non-overlapping left & right rails, and smooth **`Ctrl + Mouse Wheel`** zoom.
+- **Edit Studio, PDF Diff, Batch & Conversion Hub:** Add headers/footers, images, and styled text; compare PDFs with per-page LCS line diff; batch Compress/Strip/Watermark/Encrypt; convert Images/Markdown → PDF and PDF → TXT/Markdown.
+- **X.509 PKCS#7 Signatures (`.p12`), Language Packs & Updater:** Generate RSA-2048 `.p12` certificates, apply/verify detached SHA-256 PKCS#7 signatures, download `English` / `Türkçe` language packs from GitHub inside **Settings**, and check GitHub Releases for updates via Rust `reqwest`.
 
 See [FEATURES.pdf (EN)](docs/en/FEATURES.pdf), [OZELLIKLER.pdf (TR)](docs/tr/OZELLIKLER.pdf), or [ACROBAT_KARSILASTIRMA.pdf (TR)](docs/tr/ACROBAT_KARSILASTIRMA.pdf) for the complete reference.
 
