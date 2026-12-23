@@ -45,6 +45,10 @@
 
 ## Why PDFCake?
 
+> **"UHHH WHY THE NAME IS PDFCAKE? IT DOESN'T MAKE SENSE UHHH"**
+>
+> Picture the **whole cake** as your computer's RAM. Bloated PDF apps try to swallow the entire thing — **PDFCake** only takes a tiny slice, *hence the logo is a piece of cake :)*
+
 PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed around calm typography, low-noise tools, and strict local privacy:
 
 - **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
@@ -149,8 +153,11 @@ See [FEATURES.pdf (EN)](docs/en/FEATURES.pdf), [OZELLIKLER.pdf (TR)](docs/tr/OZE
 | `Ctrl+S` / `Cmd+S` | Save active PDF |
 | `Ctrl+Shift+S` / `Cmd+Shift+S` | Save active PDF as... |
 | `Ctrl+K` / `Cmd+K` | Toggle Command Palette (supports `:page`) |
-| `Ctrl+B` / `Cmd+B` | Toggle Sidebar (Thumbnails / Outline) |
-| `Ctrl+F` / `Cmd+F` | Find in active document |
+| `Ctrl+T` / `Cmd+T` | Find Tools (quick tool palette) |
+| `Ctrl+B` / `Cmd+B` | Toggle Sidebar (Preview / Outline) |
+| `Ctrl+F` / `Cmd+F` | Find text in active document (with match list) |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo annotation |
+| `←` / `→` | Previous / Next page (single-page view) |
 | `Shift+I` | Cycle reading filter (`Original` → `Warm sepia` → `Soft invert`) |
 | `Esc` | Close open palette, modal, or search bar |
 
@@ -239,7 +246,7 @@ PDFCake follows a strict **Version & Release Preservation Policy** so users and 
 1. **Milestone Git Tags (`v*`):** Every released milestone is tagged in Git using Semantic Versioning prefixed with `v` (for example, `v0.1.0`).
 2. **Permanent GitHub Releases:** Every `v*` tag is permanently preserved on [GitHub Releases](https://github.com/CenkerSipahi/PDFCake/releases) with release notes matching [`CHANGELOG.md`](CHANGELOG.md). Old releases are never deleted.
 3. **Cross-Platform Installers:** Each milestone release publishes native desktop installers built via Tauri v2 (`bundle.targets: "all"`):
-   - **Windows:** `.msi` / `.exe`
+   - **Windows:** `.msi` / `.exe` *(unsigned open-source builds may show a Windows SmartScreen notice until Authenticode signing / SignPath OSS enrollment is active — CI workflow `.github/workflows/release.yml` already supports `CODESIGN_PFX_BASE64`)*
    - **macOS:** `.dmg`
    - **Linux:** `.AppImage` / `.deb` / `.rpm`
 

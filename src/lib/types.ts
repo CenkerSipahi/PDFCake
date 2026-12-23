@@ -36,15 +36,20 @@ export interface AnnotationItem {
   page: number; // 1-based page number
   type: 'highlight' | 'note' | 'draw' | 'text' | 'signature' | 'redact';
   color: string; // Hex color string e.g. '#F5C451'
+  strokeWidth?: number; // px for draw / highlight pen
+  fontSize?: number; // px for text
+  bold?: boolean;
   x: number; // normalized 0..1
   y: number; // normalized 0..1
   width?: number; // normalized 0..1 (for highlight / text box / signature / redact)
   height?: number; // normalized 0..1 (for highlight / signature / redact)
   text?: string; // for note / text
-  points?: NormalizedPoint[]; // for freehand draw
+  points?: NormalizedPoint[]; // for freehand draw / highlight pen
   imageDataUrl?: string; // PNG data URL for signature annotations
   createdAt: number;
 }
+
+export type HighlightMode = 'text' | 'crop' | 'pen';
 
 export interface PagePlanItem {
   sourcePage: number; // 1-based index in source PDF
@@ -85,6 +90,7 @@ export interface RecentFileEntry {
   name: string;
   filePath?: string;
   pageCount: number;
+  thumbnailDataUrl?: string;
   lastOpenedAt: number;
 }
 

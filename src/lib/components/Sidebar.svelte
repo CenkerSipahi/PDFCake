@@ -302,9 +302,6 @@
           {$t.dropHere}
         </p>
       {:else if activePane === 'thumbnails'}
-        <p class="mb-2.5 text-[11px] leading-snug text-ink-muted">
-          {$t.reorderHint}
-        </p>
         <div class="flex flex-col gap-3">
           {#each pages as pageNum (`${docKey}:${pageNum}`)}
             {@const isCurrent = pageNum === currentPage}

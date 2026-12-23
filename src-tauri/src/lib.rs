@@ -1,8 +1,23 @@
 mod pdf_ops;
 
+use tauri::{Emitter, Manager};
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Focus existing window and forward any .pdf arguments to open in a new tab!
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+            for arg in args.iter().skip(1) {
+                let lower = arg.to_ascii_lowercase();
+                if lower.ends_with(".pdf") && std::path::Path::new(arg).is_file() {
+                    let _ = app.emit("open-external-pdf", arg.clone());
+                }
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
@@ -17,6 +32,7 @@ pub fn run() {
             pdf_ops::run_ocr_local,
             pdf_ops::check_for_updates,
             pdf_ops::get_startup_files,
+            pdf_ops::read_pdf_file,
             pdf_ops::get_initial_language,
             pdf_ops::list_installed_languages,
             pdf_ops::load_installed_language_pack,

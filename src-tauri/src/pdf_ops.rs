@@ -993,6 +993,15 @@ pub fn get_startup_files() -> Vec<String> {
         .collect()
 }
 
+/// Safely reads any user-selected/recent/external .pdf file from disk,
+/// bypassing tauri_plugin_fs dialog-only scope while validating extension,
+/// rejecting traversal and symlinks.
+#[tauri::command]
+pub fn read_pdf_file(path: String) -> Result<Vec<u8>, String> {
+    let valid = validate_input_path(&path)?;
+    fs::read(&valid).map_err(|e| format!("Failed to read PDF file '{}': {e}", valid.display()))
+}
+
 fn parse_lang_code(raw: &str) -> Option<String> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "tr" | "tr-tr" | "turkish" => Some("tr".to_string()),

@@ -30,9 +30,9 @@ export interface RenderedPageResult {
   byteEstimate: number;
 }
 
-export const MAX_CANVAS_DIM = 3072;
-export const MAX_CANVAS_PIXELS = 8_000_000;
-export const MAX_VIEWPORT_DPR = 1.5;
+export const MAX_CANVAS_DIM = 4096;
+export const MAX_CANVAS_PIXELS = 12_000_000;
+export const MAX_VIEWPORT_DPR = 2.0;
 
 /**
  * Computes a GPU-safe render scale so high zoom never exceeds WebView2/Chromium
@@ -84,33 +84,71 @@ export async function renderPageToCanvas(
     deviceRatio,
   );
   const renderViewport = page.getViewport({ scale: safeScale, rotation: baseRotation });
+  const targetW = Math.max(1, Math.min(MAX_CANVAS_DIM, Math.floor(renderViewport.width)));
+  const targetH = Math.max(1, Math.min(MAX_CANVAS_DIM, Math.floor(renderViewport.height)));
 
-  canvas.width = Math.max(1, Math.min(MAX_CANVAS_DIM, Math.floor(renderViewport.width)));
-  canvas.height = Math.max(1, Math.min(MAX_CANVAS_DIM, Math.floor(renderViewport.height)));
-
-  // Use alpha: true so resized/evicted/cancelled canvases reveal the white page card instead of solid black
-  const ctx = canvas.getContext('2d', { alpha: true });
-  if (!ctx) {
-    throw new Error('Could not acquire 2D canvas context.');
+  // Double-buffer: render onto an offscreen canvas first so visible canvas NEVER flickers white/black during scroll or zoom
+  const offscreen = document.createElement('canvas');
+  offscreen.width = targetW;
+  offscreen.height = targetH;
+  const offCtx = offscreen.getContext('2d', { alpha: true });
+  if (!offCtx) {
+    throw new Error('Could not acquire offscreen 2D canvas context.');
   }
-
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  offCtx.setTransform(1, 0, 0, 1, 0, 0);
+  offCtx.fillStyle = '#FFFFFF';
+  offCtx.fillRect(0, 0, targetW, targetH);
 
   const task = page.render({
-    canvasContext: ctx,
+    canvasContext: offCtx,
     viewport: renderViewport,
   });
   if (onTask) onTask(task);
   await task.promise;
 
+  // Atomic single-frame blit onto visible canvas
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) {
+    offscreen.width = 0;
+    offscreen.height = 0;
+    throw new Error('Could not acquire 2D canvas context.');
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(offscreen, 0, 0);
+  offscreen.width = 0;
+  offscreen.height = 0;
+
   return {
     width: Math.floor(cssViewport.width),
     height: Math.floor(cssViewport.height),
-    byteEstimate: canvas.width * canvas.height * 4,
+    byteEstimate: targetW * targetH * 4,
   };
+}
+
+/**
+ * Generates a lightweight JPEG data URL thumbnail of page 1 for Home screen Recent Files cards.
+ */
+export async function renderFirstPageThumbnailDataUrl(doc: LoadedPdfDocument): Promise<string | undefined> {
+  try {
+    const page = await doc.getPage(1);
+    const vp = page.getViewport({ scale: 0.28 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(vp.width));
+    canvas.height = Math.max(1, Math.floor(vp.height));
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return undefined;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    const url = canvas.toDataURL('image/jpeg', 0.72);
+    canvas.width = 0;
+    canvas.height = 0;
+    return url;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

@@ -1,21 +1,27 @@
 <script lang="ts">
   import {
+    AlignJustify,
     BookOpen,
+    Check,
     ChevronDown,
     ChevronUp,
     Clock,
+    Crop,
     Eraser,
     FilePlus2,
     FolderOpen,
     Highlighter,
+    ImagePlus,
     Maximize2,
     MousePointer2,
+    Move,
     PanelLeft,
     PenTool,
     Pencil,
     RotateCw,
     Search,
     StickyNote,
+    TextSelect,
     Trash2,
     Type,
     Undo2,
@@ -36,12 +42,28 @@
   import type {
     AnnotationItem,
     AnnotationTool,
+    HighlightMode,
     NormalizedPoint,
     PdfTab,
     ReadingFilter,
     RecentFileEntry,
     SearchMatch,
   } from '../types';
+
+  export interface InteractiveWatermarkDraft {
+    kind: 'text' | 'image';
+    text: string;
+    color: string;
+    fontSize: number;
+    rotation: number;
+    opacity: number;
+    imageDataUrl?: string;
+    imageMime?: string;
+    x: number; // 0..1 center
+    y: number; // 0..1 center
+    scale: number; // 0.3..3.0 multiplier
+    applyAllPages: boolean;
+  }
 
   interface Props {
     activeTab: PdfTab | null;
@@ -55,7 +77,15 @@
     activeSignatureUrl: string;
     sidebarOpen: boolean;
     bookView: boolean;
+    gapless?: boolean;
+    editFontSize?: number;
+    editBold?: boolean;
+    editColor?: string;
+    watermarkDraft?: InteractiveWatermarkDraft | null;
+    onWatermarkDraftChange?: (draft: InteractiveWatermarkDraft | null) => void;
+    onCommitWatermark?: (draft: InteractiveWatermarkDraft) => void;
     onToggleBookView: () => void;
+    onToggleGapless?: () => void;
     onToolChange: (tool: AnnotationTool) => void;
     onCloseSearch: () => void;
     onCurrentPageChange: (page: number) => void;
@@ -72,6 +102,7 @@
     onOpenSignature: () => void;
     onApplyRedactions: () => void;
     onAddAnnotation: (item: AnnotationItem) => void;
+    onUpdateAnnotation?: (id: string, patch: Partial<AnnotationItem>) => void;
     onUndoAnnotation: () => void;
     onClearPageAnnotations: (page: number) => void;
     onDropFiles: (files: File[]) => void;
@@ -89,7 +120,15 @@
     activeSignatureUrl,
     sidebarOpen,
     bookView,
+    gapless = false,
+    editFontSize = 14,
+    editBold = false,
+    editColor = '#BA1200',
+    watermarkDraft = null,
+    onWatermarkDraftChange,
+    onCommitWatermark,
     onToggleBookView,
+    onToggleGapless,
     onToolChange,
     onCloseSearch,
     onCurrentPageChange,
@@ -106,6 +145,7 @@
     onOpenSignature,
     onApplyRedactions,
     onAddAnnotation,
+    onUpdateAnnotation,
     onUndoAnnotation,
     onClearPageAnnotations,
     onDropFiles,
@@ -114,11 +154,30 @@
   let scrollEl = $state<HTMLDivElement | null>(null);
   let dragOverViewport = $state(false);
   let pageInput = $state('1');
+  let zoomInput = $state('100');
+  let zoomSliderOpen = $state(false);
+
+  // Edge-style Highlight & Freehand Pen tool settings + popup visibility
+  const HL_COLORS = ['#F5C451', '#6EE7B7', '#7DD3FC', '#F9A8D4', '#FCA5A5'];
+  const PEN_COLORS = ['#BA1200', '#1F242D', '#2563EB', '#15803D', '#7C3AED'];
+  let hlColor = $state('#F5C451');
+  let hlThickness = $state(14);
+  let hlMode = $state<HighlightMode>('crop');
+  let hlPopupOpen = $state(false);
+  let penColor = $state('#BA1200');
+  let penThickness = $state(3);
+  let penPopupOpen = $state(false);
 
   $effect(() => {
     if (activeTab) {
       pageInput = String(activeTab.currentPage);
+      zoomInput = String(Math.round(activeTab.zoom * 100));
     }
+  });
+
+  $effect(() => {
+    if (activeTool !== 'highlight') hlPopupOpen = false;
+    if (activeTool !== 'draw') penPopupOpen = false;
   });
 
   function commitPageInput() {
@@ -128,6 +187,16 @@
       onJumpPage(parsed);
     } else {
       pageInput = String(activeTab.currentPage);
+    }
+  }
+
+  function commitZoomInput() {
+    if (!activeTab) return;
+    const parsed = parseInt(zoomInput.replace(/[^0-9]/g, ''), 10);
+    if (Number.isFinite(parsed) && parsed >= 40 && parsed <= 300) {
+      onZoomChange(Number((parsed / 100).toFixed(2)));
+    } else {
+      zoomInput = String(Math.round(activeTab.zoom * 100));
     }
   }
 
@@ -154,7 +223,7 @@
   let searching = $state(false);
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Strict 1-pixel visibility virtualization (zero off-screen buffer)
+  // Strict 1-pixel visibility virtualization with 300ms eviction debounce to eliminate flicker
   let visiblePages = $state<number[]>([1]);
   let defaultPageSize = $state<{ width: number; height: number }>({ width: 595, height: 842 });
   let pageSizeMap = $state<Record<number, { width: number; height: number }>>({});
@@ -175,9 +244,10 @@
   const textRenderedSignature = new Map<string, string>();
   const renderGeneration = new Map<number, number>();
   const activeRenderTasks = new Map<number, { cancel: () => void }>();
+  const evictionTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let scrollRafId = 0;
 
-  // Annotation drafting state
+  // Annotation drafting & dragging state
   let highlightDraft = $state<{
     page: number;
     startX: number;
@@ -185,7 +255,13 @@
     currX: number;
     currY: number;
   } | null>(null);
-  let drawDraft = $state<{ page: number; points: NormalizedPoint[] } | null>(null);
+  let drawDraft = $state<{
+    page: number;
+    points: NormalizedPoint[];
+    color: string;
+    strokeWidth: number;
+    isHighlighter: boolean;
+  } | null>(null);
   let inlineDraft = $state<{
     page: number;
     type: 'note' | 'text';
@@ -193,6 +269,26 @@
     y: number;
     value: string;
   } | null>(null);
+  let draggingAnn = $state<{
+    id: string;
+    pageEl: HTMLElement;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  // Interactive watermark drag/resize state
+  let draggingWatermark = $state<{
+    mode: 'move' | 'resize';
+    pageEl: HTMLElement;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    origScale: number;
+  } | null>(null);
+  let wmFileInput = $state<HTMLInputElement | null>(null);
 
   const filterClass = $derived(
     readingFilter === 'sepia'
@@ -255,10 +351,18 @@
     });
   }
 
+  function clearEvictionTimers() {
+    for (const timer of evictionTimers.values()) {
+      clearTimeout(timer);
+    }
+    evictionTimers.clear();
+  }
+
   // Reset caches & measure default page dimensions when active document changes
   $effect(() => {
     const doc = pdfDoc;
     const tabId = activeTab?.id ?? '';
+    clearEvictionTimers();
     pageCache.clear();
     renderedSignature.clear();
     textRenderedSignature.clear();
@@ -288,21 +392,24 @@
         cancelAnimationFrame(scrollRafId);
         scrollRafId = 0;
       }
+      clearEvictionTimers();
       pageCache.clear();
       renderedSignature.clear();
       textRenderedSignature.clear();
     };
   });
 
-  // Recompute visible pages whenever zoom or book view changes (zero layout drift)
+  // Recompute visible pages whenever zoom, sidebar, or book view changes
   $effect(() => {
     void activeTab?.zoom;
     void bookView;
+    void sidebarOpen;
+    void gapless;
     void activeTab?.pageCount;
     scheduleRecomputeVisible();
   });
 
-  // Render STRICTLY visible pages (>=1 pixel inside scroll viewport) & immediately evict off-screen pages
+  // Render visible pages & debounce off-screen eviction by 300ms to prevent scroll flickering
   $effect(() => {
     const doc = pdfDoc;
     const tab = activeTab;
@@ -312,25 +419,39 @@
     const rotations = tab.rotationByPage;
     const targetSet = new Set<number>(visiblePages.filter((p) => p >= 1 && p <= tab.pageCount));
 
-    // Evict canvases & text layers outside visible viewport to keep RAM minimal
+    // Cancel pending eviction for any page back in view
+    for (const pageNum of targetSet) {
+      const pending = evictionTimers.get(pageNum);
+      if (pending) {
+        clearTimeout(pending);
+        evictionTimers.delete(pageNum);
+      }
+    }
+
+    // Schedule 300ms debounced eviction for off-screen pages
     for (const [pageNum, canvas] of canvasElements.entries()) {
-      if (!targetSet.has(pageNum)) {
-        const prevTask = activeRenderTasks.get(pageNum);
-        if (prevTask) {
-          try { prevTask.cancel(); } catch { /* ignore */ }
-          activeRenderTasks.delete(pageNum);
-        }
-        renderGeneration.set(pageNum, (renderGeneration.get(pageNum) ?? 0) + 1);
-        const cacheKey = `${tab.id}:p:${pageNum}`;
-        if (pageCache.has(cacheKey)) {
-          pageCache.delete(cacheKey);
-        } else {
-          releaseCanvasMemory(canvas);
-        }
-        renderedSignature.delete(cacheKey);
-        const textEl = textLayerElements.get(pageNum);
-        if (textEl) textEl.innerHTML = '';
-        textRenderedSignature.delete(cacheKey);
+      if (!targetSet.has(pageNum) && !evictionTimers.has(pageNum)) {
+        const timer = setTimeout(() => {
+          evictionTimers.delete(pageNum);
+          if (visiblePages.includes(pageNum)) return;
+          const prevTask = activeRenderTasks.get(pageNum);
+          if (prevTask) {
+            try { prevTask.cancel(); } catch { /* ignore */ }
+            activeRenderTasks.delete(pageNum);
+          }
+          renderGeneration.set(pageNum, (renderGeneration.get(pageNum) ?? 0) + 1);
+          const cacheKey = `${tab.id}:p:${pageNum}`;
+          if (pageCache.has(cacheKey)) {
+            pageCache.delete(cacheKey);
+          } else {
+            releaseCanvasMemory(canvas);
+          }
+          renderedSignature.delete(cacheKey);
+          const textEl = textLayerElements.get(pageNum);
+          if (textEl) textEl.innerHTML = '';
+          textRenderedSignature.delete(cacheKey);
+        }, 300);
+        evictionTimers.set(pageNum, timer);
       }
     }
 
@@ -410,7 +531,7 @@
   }
 
   export function getContainerWidth(): number {
-    return scrollEl ? Math.max(320, scrollEl.clientWidth - 64) : 760;
+    return scrollEl ? Math.max(320, scrollEl.clientWidth - 48) : 760;
   }
 
   function getEstimatedSize(pageNum: number, zoom: number, rotation: number): { width: number; height: number } {
@@ -493,12 +614,17 @@
     }, 180);
   }
 
-  function stepSearch(delta: -1 | 1) {
-    if (searchMatches.length === 0) return;
-    searchIndex = (searchIndex + delta + searchMatches.length) % searchMatches.length;
-    const match = searchMatches[searchIndex];
+  function jumpToSearchMatch(index: number) {
+    if (index < 0 || index >= searchMatches.length) return;
+    searchIndex = index;
+    const match = searchMatches[index];
     scrollToPage(match.page);
     onCurrentPageChange(match.page);
+  }
+
+  function stepSearch(delta: -1 | 1) {
+    if (searchMatches.length === 0) return;
+    jumpToSearchMatch((searchIndex + delta + searchMatches.length) % searchMatches.length);
   }
 
   function getNormCoords(event: PointerEvent, el: HTMLElement): NormalizedPoint {
@@ -508,12 +634,67 @@
     return { x, y };
   }
 
+  // Edge-style text-selection highlighting when activeTool === 'highlight' && hlMode === 'text'
+  function handleTextLayerMouseUp(pageNum: number) {
+    if (activeTool !== 'highlight' || hlMode !== 'text') return;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    const pageEl = pageElements.get(pageNum);
+    if (!pageEl) return;
+    const pageRect = pageEl.getBoundingClientRect();
+    const rects = Array.from(sel.getRangeAt(0).getClientRects()).filter(
+      (r) => r.width > 2 && r.height > 2,
+    );
+    for (const r of rects) {
+      const x = Math.min(1, Math.max(0, (r.left - pageRect.left) / Math.max(1, pageRect.width)));
+      const y = Math.min(1, Math.max(0, (r.top - pageRect.top) / Math.max(1, pageRect.height)));
+      const width = Math.min(1 - x, r.width / Math.max(1, pageRect.width));
+      const height = Math.min(1 - y, Math.max(0.014, r.height / Math.max(1, pageRect.height)));
+      if (width > 0.005) {
+        onAddAnnotation({
+          id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          page: pageNum,
+          type: 'highlight',
+          color: hlColor,
+          x,
+          y,
+          width,
+          height,
+          createdAt: Date.now(),
+        });
+      }
+    }
+    sel.removeAllRanges();
+  }
+
   function handleOverlayPointerDown(pageNum: number, event: PointerEvent) {
     if (activeTool === 'cursor') return;
+    if (activeTool === 'highlight' && hlMode === 'text') return;
     const el = event.currentTarget as HTMLElement;
     const pt = getNormCoords(event, el);
 
-    if (activeTool === 'highlight' || activeTool === 'redact') {
+    if (activeTool === 'highlight') {
+      if (hlMode === 'pen') {
+        el.setPointerCapture(event.pointerId);
+        drawDraft = {
+          page: pageNum,
+          points: [pt],
+          color: hlColor,
+          strokeWidth: hlThickness,
+          isHighlighter: true,
+        };
+      } else {
+        // crop highlight
+        el.setPointerCapture(event.pointerId);
+        highlightDraft = {
+          page: pageNum,
+          startX: pt.x,
+          startY: pt.y,
+          currX: pt.x,
+          currY: pt.y,
+        };
+      }
+    } else if (activeTool === 'redact') {
       el.setPointerCapture(event.pointerId);
       highlightDraft = {
         page: pageNum,
@@ -524,7 +705,13 @@
       };
     } else if (activeTool === 'draw') {
       el.setPointerCapture(event.pointerId);
-      drawDraft = { page: pageNum, points: [pt] };
+      drawDraft = {
+        page: pageNum,
+        points: [pt],
+        color: penColor,
+        strokeWidth: penThickness,
+        isHighlighter: false,
+      };
     } else if (activeTool === 'signature') {
       if (!activeSignatureUrl) {
         onOpenSignature();
@@ -563,7 +750,7 @@
       const pt = getNormCoords(event, el);
       const prev = drawDraft.points[drawDraft.points.length - 1];
       if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) > 0.004) {
-        drawDraft = { page: pageNum, points: [...drawDraft.points, pt] };
+        drawDraft = { ...drawDraft, points: [...drawDraft.points, pt] };
       }
     }
   }
@@ -581,7 +768,7 @@
           id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           page: pageNum,
           type: isRedact ? 'redact' : 'highlight',
-          color: isRedact ? '#000000' : '#F5C451',
+          color: isRedact ? '#000000' : hlColor,
           x,
           y,
           width,
@@ -590,21 +777,109 @@
         });
       }
     } else if (drawDraft && drawDraft.page === pageNum) {
-      const pts = drawDraft.points;
+      const { points, color, strokeWidth, isHighlighter } = drawDraft;
       drawDraft = null;
-      if (pts.length >= 2) {
+      if (points.length >= 2) {
         onAddAnnotation({
           id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           page: pageNum,
           type: 'draw',
-          color: '#D95D39',
-          x: pts[0].x,
-          y: pts[0].y,
-          points: pts,
+          color,
+          strokeWidth: isHighlighter ? strokeWidth * 2.2 : strokeWidth,
+          x: points[0].x,
+          y: points[0].y,
+          points,
           createdAt: Date.now(),
         });
       }
     }
+  }
+
+  // Draggable existing annotations in cursor mode
+  function startDragAnnotation(ann: AnnotationItem, event: PointerEvent) {
+    if (activeTool !== 'cursor' || !onUpdateAnnotation) return;
+    const pageEl = pageElements.get(ann.page);
+    if (!pageEl) return;
+    event.stopPropagation();
+    event.preventDefault();
+    draggingAnn = {
+      id: ann.id,
+      pageEl,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      origX: ann.x,
+      origY: ann.y,
+    };
+  }
+
+  // Interactive watermark move/resize
+  function startDragWatermark(mode: 'move' | 'resize', pageNum: number, event: PointerEvent) {
+    if (!watermarkDraft || !onWatermarkDraftChange) return;
+    const pageEl = pageElements.get(pageNum);
+    if (!pageEl) return;
+    event.stopPropagation();
+    event.preventDefault();
+    draggingWatermark = {
+      mode,
+      pageEl,
+      startX: event.clientX,
+      startY: event.clientY,
+      origX: watermarkDraft.x,
+      origY: watermarkDraft.y,
+      origScale: watermarkDraft.scale,
+    };
+  }
+
+  function handleWindowPointerMove(event: PointerEvent) {
+    if (draggingAnn && onUpdateAnnotation) {
+      const r = draggingAnn.pageEl.getBoundingClientRect();
+      const dx = (event.clientX - draggingAnn.startClientX) / Math.max(1, r.width);
+      const dy = (event.clientY - draggingAnn.startClientY) / Math.max(1, r.height);
+      const nx = Math.min(0.95, Math.max(0.01, draggingAnn.origX + dx));
+      const ny = Math.min(0.95, Math.max(0.01, draggingAnn.origY + dy));
+      onUpdateAnnotation(draggingAnn.id, { x: nx, y: ny });
+    } else if (draggingWatermark && watermarkDraft && onWatermarkDraftChange) {
+      const r = draggingWatermark.pageEl.getBoundingClientRect();
+      const dx = (event.clientX - draggingWatermark.startX) / Math.max(1, r.width);
+      const dy = (event.clientY - draggingWatermark.startY) / Math.max(1, r.height);
+      if (draggingWatermark.mode === 'move') {
+        onWatermarkDraftChange({
+          ...watermarkDraft,
+          x: Math.min(0.95, Math.max(0.05, draggingWatermark.origX + dx)),
+          y: Math.min(0.95, Math.max(0.05, draggingWatermark.origY + dy)),
+        });
+      } else {
+        const delta = (dx + dy) * 2.5;
+        onWatermarkDraftChange({
+          ...watermarkDraft,
+          scale: Number(Math.min(3, Math.max(0.3, draggingWatermark.origScale + delta)).toFixed(2)),
+        });
+      }
+    }
+  }
+
+  function handleWindowPointerUp() {
+    draggingAnn = null;
+    draggingWatermark = null;
+  }
+
+  function handleWatermarkImagePick(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file || !watermarkDraft || !onWatermarkDraftChange) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && watermarkDraft) {
+        onWatermarkDraftChange({
+          ...watermarkDraft,
+          kind: 'image',
+          imageDataUrl: reader.result,
+          imageMime: file.type || 'image/png',
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+    input.value = '';
   }
 
   function commitInlineDraft() {
@@ -615,7 +890,9 @@
         id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         page: inlineDraft.page,
         type: inlineDraft.type,
-        color: inlineDraft.type === 'note' ? '#D99B26' : '#D95D39',
+        color: inlineDraft.type === 'note' ? '#D99B26' : editColor,
+        fontSize: inlineDraft.type === 'text' ? editFontSize : undefined,
+        bold: inlineDraft.type === 'text' ? editBold : undefined,
         x: inlineDraft.x,
         y: inlineDraft.y,
         text,
@@ -675,7 +952,14 @@
   function pointsToSvg(points: NormalizedPoint[]): string {
     return points.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ');
   }
+
+  function strokeWidthToSvg(px: number | undefined): string {
+    const val = px ?? 2;
+    return Math.max(0.25, val * 0.16).toFixed(2);
+  }
 </script>
+
+<svelte:window onpointermove={handleWindowPointerMove} onpointerup={handleWindowPointerUp} />
 
 <main
   class="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas"
@@ -684,74 +968,79 @@
   ondrop={handleDrop}
 >
   {#if dragOverViewport}
-    <div
-      class="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-canvas/85 "
-    >
-      <div class="rounded-[4px] border-2 border-dashed border-accent bg-surface px-8 py-6 text-sm font-medium text-ink shadow-popover">
+    <div class="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-canvas/85">
+      <div class="rounded-[2px] border-2 border-dashed border-accent bg-surface px-8 py-6 text-sm font-medium text-ink shadow-popover">
         {$t.dropHere}
       </div>
     </div>
   {/if}
 
   {#if showingHome || !activeTab || !pdfDoc}
-    <!-- Acrobat-style Home / Recent Files Dashboard -->
-    <div class="flex flex-1 flex-col items-center justify-center overflow-auto px-6 py-10">
-      <div class="w-full max-w-[680px]">
+    <!-- Home / Recent Files Dashboard -->
+    <div class="flex flex-1 flex-col items-center justify-between overflow-auto px-6 py-8">
+      <div class="my-auto w-full max-w-[760px]">
+        <!-- Centered stacked Logo Mark + Wordmark (matching GitHub README) -->
         <div class="text-center">
           <img
-            src="/brand/logo-horizontal.svg"
-            alt="PDFCake"
-            class="mx-auto mb-5 h-8 w-auto dark:hidden"
+            src="/brand/logo-mark.svg"
+            alt="PDFCake logo"
+            class="mx-auto mb-2 h-[68px] w-[68px]"
             draggable="false"
           />
           <img
-            src="/brand/logo-horizontal-dark.svg"
+            src="/brand/wordmark.svg"
             alt="PDFCake"
-            class="mx-auto mb-5 hidden h-8 w-auto dark:block"
+            class="mx-auto mb-4 h-7 w-auto dark:hidden"
             draggable="false"
           />
-          <h1 class="text-2xl font-semibold tracking-tight text-ink">
+          <img
+            src="/brand/wordmark-dark.svg"
+            alt="PDFCake"
+            class="mx-auto mb-4 hidden h-7 w-auto dark:block"
+            draggable="false"
+          />
+          <h1 class="text-xl font-semibold tracking-tight text-ink">
             {$t.welcomeTitle}
           </h1>
-          <p class="mx-auto mt-2 max-w-[460px] text-sm leading-relaxed text-ink-muted">
+          <p class="mx-auto mt-1.5 max-w-[460px] text-xs leading-relaxed text-ink-muted">
             {$t.welcomeSubtitle}
           </p>
 
-          <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onclick={onOpenFiles}
-              class="inline-flex h-9 items-center gap-2 rounded-lg bg-accent-solid px-4 text-sm font-medium text-accent-ink transition-colors hover:bg-accent-hover"
+              class="inline-flex h-9 items-center gap-2 rounded-[2px] bg-accent-solid px-4 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-hover"
             >
-              <FolderOpen size={15} strokeWidth={2} />
+              <FolderOpen size={14} strokeWidth={2} />
               {$t.openPdf}
             </button>
             <button
               type="button"
               onclick={onOpenSample}
-              class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-subtle"
+              class="inline-flex h-9 items-center gap-2 rounded-[2px] border border-line bg-surface px-4 text-xs font-medium text-ink transition-colors hover:bg-subtle"
             >
-              <FilePlus2 size={15} strokeWidth={1.75} />
+              <FilePlus2 size={14} strokeWidth={1.75} />
               {$t.openSample}
             </button>
             {#if hasSessionToRestore && isTauri()}
               <button
                 type="button"
                 onclick={onRestoreSession}
-                class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-subtle"
+                class="inline-flex h-9 items-center gap-2 rounded-[2px] border border-line bg-surface px-4 text-xs font-medium text-ink transition-colors hover:bg-subtle"
               >
-                <Clock size={15} strokeWidth={1.75} />
+                <Clock size={14} strokeWidth={1.75} />
                 {$t.restoreSession}
               </button>
             {/if}
           </div>
-          <p class="mt-3 text-xs text-ink-muted">{$t.localOnlyNote}</p>
+          <p class="mt-2.5 text-[11px] text-ink-muted">{$t.localOnlyNote}</p>
         </div>
 
-        <!-- Recent Files Card -->
-        <div class="mt-8 rounded-[4px] border border-line bg-surface p-4">
+        <!-- Recent Files Thumbnail Grid -->
+        <div class="mt-7 rounded-[2px] border border-line bg-surface p-4">
           <div class="mb-3 flex items-center justify-between">
-            <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <h2 class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
               <Clock size={13} />
               {$t.recentFiles}
             </h2>
@@ -766,24 +1055,32 @@
             {/if}
           </div>
           {#if recentFiles.length === 0}
-            <p class="py-4 text-center text-xs text-ink-muted">{$t.noRecentFiles}</p>
+            <p class="py-5 text-center text-xs text-ink-muted">{$t.noRecentFiles}</p>
           {:else}
-            <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {#each recentFiles as entry (`${entry.filePath ?? entry.name}-${entry.lastOpenedAt}`)}
                 <button
                   type="button"
                   onclick={() => onOpenRecent(entry)}
-                  class="flex items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-left transition-colors hover:border-accent/50 hover:bg-subtle"
+                  class="flex flex-col overflow-hidden rounded-[2px] border border-line bg-canvas text-left transition-colors hover:border-accent"
                 >
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-xs font-medium text-ink">{entry.name}</span>
-                    <span class="block truncate text-[10px] text-ink-muted">
+                  <div class="flex h-28 w-full items-center justify-center overflow-hidden border-b border-line bg-white">
+                    {#if entry.thumbnailDataUrl}
+                      <img
+                        src={entry.thumbnailDataUrl}
+                        alt={entry.name}
+                        class="h-full w-full object-contain"
+                      />
+                    {:else}
+                      <span class="text-[11px] font-medium text-[#6B7280]">PDF · {entry.pageCount}</span>
+                    {/if}
+                  </div>
+                  <div class="p-2">
+                    <div class="truncate text-xs font-medium text-ink" title={entry.name}>{entry.name}</div>
+                    <div class="mt-0.5 truncate text-[10px] text-ink-muted" title={entry.filePath ?? ''}>
                       {entry.filePath ?? $t.desktopOnlyNote}
-                    </span>
-                  </span>
-                  <span class="tabular-nums shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] text-ink-muted">
-                    {entry.pageCount} {$t.pagesShort}
-                  </span>
+                    </div>
+                  </div>
                 </button>
               {/each}
             </div>
@@ -791,25 +1088,29 @@
         </div>
 
         <!-- Minimal shortcut reference -->
-        <div class="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3 text-left text-xs sm:grid-cols-4">
+        <div class="mt-4 grid grid-cols-2 gap-x-5 gap-y-2 rounded-[2px] border border-line bg-surface px-4 py-2.5 text-left text-[11px] sm:grid-cols-4">
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-muted">{$t.shortcutOpen}</span>
-            <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+O</kbd>
+            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+O</kbd>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-muted">{$t.shortcutPalette}</span>
-            <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+K</kbd>
+            <span class="text-ink-muted">{$t.findTools}</span>
+            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+T</kbd>
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-muted">{$t.shortcutSidebar}</span>
-            <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+B</kbd>
+            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+B</kbd>
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-muted">Zoom</span>
-            <kbd class="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+Wheel</kbd>
+            <kbd class="rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+Wheel</kbd>
           </div>
         </div>
       </div>
+
+      <footer class="pt-5 text-center text-[11px] text-ink-muted">
+        {$t.copyrightNotice}
+      </footer>
     </div>
   {:else}
     <!-- Active tool hint or queued redactions banner -->
@@ -821,10 +1122,99 @@
         <button
           type="button"
           onclick={onApplyRedactions}
-          class="rounded bg-accent-solid px-2.5 py-0.5 text-[11px] font-medium text-accent-ink hover:bg-accent-hover"
+          class="rounded-[2px] bg-accent-solid px-2.5 py-0.5 text-[11px] font-medium text-accent-ink hover:bg-accent-hover"
         >
           {$t.applyRedactionsNow}
         </button>
+      </div>
+    {:else if watermarkDraft}
+      <!-- Interactive Watermark Toolbar -->
+      <div class="flex h-10 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-accent/40 bg-accent-soft px-3 text-xs">
+        <div class="flex items-center gap-2">
+          <Move size={13} class="shrink-0 text-accent" />
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            bind:this={wmFileInput}
+            onchange={handleWatermarkImagePick}
+            class="hidden"
+          />
+          <button
+            type="button"
+            onclick={() => onWatermarkDraftChange?.({ ...watermarkDraft!, kind: 'text' })}
+            class={['h-7 rounded-[2px] border px-2 text-[11px]', watermarkDraft.kind === 'text' ? 'border-accent bg-accent-solid text-accent-ink' : 'border-line bg-surface text-ink'].join(' ')}
+          >
+            Text
+          </button>
+          <button
+            type="button"
+            onclick={() => wmFileInput?.click()}
+            class={['inline-flex h-7 items-center gap-1 rounded-[2px] border px-2 text-[11px]', watermarkDraft.kind === 'image' ? 'border-accent bg-accent-solid text-accent-ink' : 'border-line bg-surface text-ink'].join(' ')}
+          >
+            <ImagePlus size={12} /> Image
+          </button>
+          {#if watermarkDraft.kind === 'text'}
+            <input
+              type="text"
+              value={watermarkDraft.text}
+              oninput={(e) => onWatermarkDraftChange?.({ ...watermarkDraft!, text: (e.currentTarget as HTMLInputElement).value })}
+              class="h-7 w-32 rounded-[2px] border border-line bg-surface px-2 text-[11px] text-ink"
+            />
+            <input
+              type="color"
+              value={watermarkDraft.color}
+              oninput={(e) => onWatermarkDraftChange?.({ ...watermarkDraft!, color: (e.currentTarget as HTMLInputElement).value })}
+              class="h-7 w-7 cursor-pointer rounded-[2px] border border-line bg-surface p-0.5"
+            />
+          {/if}
+          <label class="flex items-center gap-1 text-[11px] text-ink-muted">
+            <span>Rot</span>
+            <input
+              type="number"
+              min="-180"
+              max="180"
+              value={watermarkDraft.rotation}
+              oninput={(e) => onWatermarkDraftChange?.({ ...watermarkDraft!, rotation: Number((e.currentTarget as HTMLInputElement).value) || 0 })}
+              class="h-7 w-12 rounded-[2px] border border-line bg-surface px-1 text-center text-ink"
+            />
+          </label>
+          <label class="flex items-center gap-1 text-[11px] text-ink-muted">
+            <span>Alpha</span>
+            <input
+              type="range"
+              min="0.1"
+              max="1"
+              step="0.05"
+              value={watermarkDraft.opacity}
+              oninput={(e) => onWatermarkDraftChange?.({ ...watermarkDraft!, opacity: Number((e.currentTarget as HTMLInputElement).value) })}
+              class="w-16 accent-accent"
+            />
+          </label>
+          <label class="flex items-center gap-1 text-[11px] text-ink">
+            <input
+              type="checkbox"
+              checked={watermarkDraft.applyAllPages}
+              onchange={(e) => onWatermarkDraftChange?.({ ...watermarkDraft!, applyAllPages: (e.currentTarget as HTMLInputElement).checked })}
+            />
+            All pages
+          </label>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onclick={() => onWatermarkDraftChange?.(null)}
+            class="h-7 rounded-[2px] border border-line bg-surface px-2.5 text-[11px] text-ink hover:bg-subtle"
+          >
+            {$t.cancel}
+          </button>
+          <button
+            type="button"
+            onclick={() => onCommitWatermark?.(watermarkDraft!)}
+            class="inline-flex h-7 items-center gap-1 rounded-[2px] bg-accent-solid px-3 text-[11px] font-medium text-accent-ink hover:bg-accent-hover"
+          >
+            <Check size={12} /> {$t.confirmBtn}
+          </button>
+        </div>
       </div>
     {:else if toolHint(activeTool)}
       <div class="flex h-7 shrink-0 items-center justify-center border-b border-line bg-surface/90 px-3 text-[11px] text-ink-muted">
@@ -832,427 +1222,677 @@
       </div>
     {/if}
 
-    <!-- Sharp desktop Left Quick-Tools Rail -->
-    <div
-      data-tour="left-rail"
-      class="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-none border border-line bg-surface p-1 shadow-sm"
-      role="toolbar"
-      aria-label="Annotation tools"
-    >
-      {#each tools as tool (tool.id)}
-        {@const Icon = tool.icon}
-        {@const selected = activeTool === tool.id}
-        <button
-          type="button"
-          onclick={() => {
-            if (tool.id === 'signature' && !activeSignatureUrl) {
-              onOpenSignature();
-              return;
-            }
-            onToolChange(tool.id);
-            inlineDraft = null;
-          }}
-          class={[
-            'inline-flex h-8 w-8 items-center justify-center rounded-[2px] transition-colors',
-            selected
-              ? 'bg-accent-solid text-accent-ink'
-              : 'text-ink-muted hover:bg-subtle hover:text-ink',
-          ].join(' ')}
-          title={tool.label}
-          aria-label={tool.label}
-          aria-pressed={selected}
-        >
-          <Icon size={15} strokeWidth={1.85} />
-        </button>
-      {/each}
-
-      <div class="my-0.5 h-px w-5 bg-line"></div>
-
-      <button
-        type="button"
-        disabled={activeTab.annotations.length === 0}
-        onclick={onUndoAnnotation}
-        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-35"
-        title={$t.undoAnnotation}
-        aria-label={$t.undoAnnotation}
-      >
-        <Undo2 size={14} strokeWidth={1.8} />
-      </button>
-
-      <button
-        type="button"
-        disabled={!activeTab.annotations.some((a) => a.page === activeTab.currentPage)}
-        onclick={() => onClearPageAnnotations(activeTab.currentPage)}
-        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-accent disabled:opacity-35"
-        title={$t.clearAnnotations}
-        aria-label={$t.clearAnnotations}
-      >
-        <Trash2 size={14} strokeWidth={1.8} />
-      </button>
-    </div>
-
-    <!-- Sharp desktop Right Utility Rail (deduplicated: no duplicate Tools/Metadata) -->
-    <div
-      data-tour="right-rail"
-      class="absolute bottom-3 right-3 top-3 z-20 flex w-10 flex-col items-center justify-between rounded-none border border-line bg-surface py-2 shadow-sm"
-      aria-label="Document utilities"
-    >
-      <div class="flex flex-col items-center gap-1">
-        <button
-          type="button"
-          onclick={onToggleSidebar}
-          class={[
-            'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
-            sidebarOpen ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
-          ].join(' ')}
-          title={`${$t.toggleSidebar} (Ctrl+B)`}
-          aria-label={$t.toggleSidebar}
-        >
-          <PanelLeft size={14} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          onclick={onToggleBookView}
-          class={[
-            'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
-            bookView ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
-          ].join(' ')}
-          title={bookView ? $t.singleView : $t.bookView}
-          aria-label={bookView ? $t.singleView : $t.bookView}
-        >
-          <BookOpen size={14} strokeWidth={1.8} />
-        </button>
-      </div>
-
-      <div class="flex flex-col items-center gap-1">
-        <input
-          type="text"
-          inputmode="numeric"
-          bind:value={pageInput}
-          onblur={commitPageInput}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              commitPageInput();
-              (e.currentTarget as HTMLInputElement).blur();
-            }
-          }}
-          class="tabular-nums h-6 w-7 rounded border border-line bg-canvas text-center text-[11px] font-medium text-ink focus:border-accent focus:outline-none"
-          aria-label={$t.pageInputLabel}
-        />
-        <span class="tabular-nums text-[10px] text-ink-muted">{activeTab.pageCount}</span>
-
-        <button
-          type="button"
-          disabled={activeTab.currentPage <= 1}
-          onclick={() => onJumpPage(activeTab.currentPage - 1)}
-          class="inline-flex h-6 w-7 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
-          aria-label={$t.searchPrev}
-        >
-          <ChevronUp size={13} />
-        </button>
-        <button
-          type="button"
-          disabled={activeTab.currentPage >= activeTab.pageCount}
-          onclick={() => onJumpPage(activeTab.currentPage + 1)}
-          class="inline-flex h-6 w-7 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
-          aria-label={$t.searchNext}
-        >
-          <ChevronDown size={13} />
-        </button>
-
-        <div class="my-0.5 h-px w-5 bg-line"></div>
-
-        <button
-          type="button"
-          onclick={onRotateCurrent}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
-          title={$t.rotatePage}
-          aria-label={$t.rotatePage}
-        >
-          <RotateCw size={13} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          onclick={onFitWidth}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
-          title={$t.fitWidth}
-          aria-label={$t.fitWidth}
-        >
-          <Maximize2 size={13} strokeWidth={1.8} />
-        </button>
-        <span class="tabular-nums text-[10px] font-medium text-ink-muted">
-          {Math.round(activeTab.zoom * 100)}%
-        </span>
-        <button
-          type="button"
-          onclick={() => onZoomChange(Number(Math.min(3, activeTab.zoom + 0.15).toFixed(2)))}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
-          title={$t.zoomIn}
-          aria-label={$t.zoomIn}
-        >
-          <ZoomIn size={13} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          onclick={() => onZoomChange(Number(Math.max(0.4, activeTab.zoom - 0.15).toFixed(2)))}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
-          title={$t.zoomOut}
-          aria-label={$t.zoomOut}
-        >
-          <ZoomOut size={13} strokeWidth={1.8} />
-        </button>
-      </div>
-    </div>
-
-    <!-- Inline Ctrl+F search bar -->
-    {#if searchOpen}
+    <!-- DOCKED Flex Layout: Left Rail | Scrollable Page Canvas | Right Rail (NEVER overlaps PDF!) -->
+    <div class="relative flex min-h-0 flex-1 overflow-hidden">
+      <!-- Docked Left Quick-Tools Rail -->
       <div
-        class="absolute right-16 top-10 z-30 flex items-center gap-1.5 rounded-[2px] border border-line bg-surface px-2.5 py-1.5 shadow-popover"
+        data-tour="left-rail"
+        class="relative z-20 flex w-11 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2"
+        role="toolbar"
+        aria-label="Annotation tools"
       >
-        <Search size={14} class="shrink-0 text-ink-muted" strokeWidth={1.75} />
-        <input
-          bind:this={searchInputEl}
-          type="text"
-          bind:value={searchQuery}
-          oninput={handleSearchInput}
-          onkeydown={(e) => {
-            if (e.key === 'Escape') {
-              onCloseSearch();
-            } else if (e.key === 'Enter') {
-              e.preventDefault();
-              stepSearch(e.shiftKey ? -1 : 1);
-            }
-          }}
-          placeholder={$t.searchPlaceholder}
-          class="w-44 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
-        />
-        <span class="tabular-nums min-w-[44px] text-center text-[11px] text-ink-muted">
-          {#if searching}
-            ...
-          {:else if searchQuery.trim() && searchMatches.length === 0}
-            0 / 0
-          {:else if searchMatches.length > 0}
-            {searchIndex + 1} / {searchMatches.length}
-          {/if}
-        </span>
-        <button
-          type="button"
-          disabled={searchMatches.length === 0}
-          onclick={() => stepSearch(-1)}
-          class="inline-flex h-6 w-6 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-35"
-          aria-label={$t.searchPrev}
-        >
-          <ChevronUp size={14} />
-        </button>
-        <button
-          type="button"
-          disabled={searchMatches.length === 0}
-          onclick={() => stepSearch(1)}
-          class="inline-flex h-6 w-6 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-35"
-          aria-label={$t.searchNext}
-        >
-          <ChevronDown size={14} />
-        </button>
-        <button
-          type="button"
-          onclick={onCloseSearch}
-          class="inline-flex h-6 w-6 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink"
-          aria-label={$t.searchClose}
-        >
-          <X size={13} />
-        </button>
-      </div>
-    {/if}
-
-    <!-- Virtualized scrollable page canvas -->
-    <div
-      bind:this={scrollEl}
-      onscroll={scheduleRecomputeVisible}
-      class="min-h-0 flex-1 overflow-auto px-16 py-6"
-    >
-      <div
-        class={bookView
-          ? 'mx-auto grid w-max min-w-full items-start justify-center gap-6'
-          : 'mx-auto flex w-max min-w-full flex-col items-center gap-6'}
-        style={bookView ? 'grid-template-columns: repeat(2, max-content);' : undefined}
-      >
-        {#each pages as pageNum (pageNum)}
-          {@const rot = activeTab.rotationByPage[pageNum] ?? 0}
-          {@const est = getEstimatedSize(pageNum, activeTab.zoom, rot)}
-          {@const pageAnns = activeTab.annotations.filter((a) => a.page === pageNum)}
-          {@const hasSearchHit = searchMatches.some((m) => m.page === pageNum)}
-          <div
-            use:pageObserverAction={pageNum}
-            class="relative shrink-0 overflow-hidden rounded-none border border-line/60 bg-white shadow-page dark:shadow-page-dark"
-            class:ring-2={hasSearchHit}
-            class:ring-accent={hasSearchHit}
-            style={`width: ${est.width}px; height: ${est.height}px;`}
-          >
-            <canvas
-              use:registerCanvas={pageNum}
-              class={`block h-full w-full bg-white ${filterClass}`}
-            ></canvas>
-
-            <!-- Selectable PDF.js TextLayer (active in cursor mode) -->
-            <div
-              use:registerTextLayer={pageNum}
-              class="pdfcake-text-layer"
-              class:pointer-events-auto={activeTool === 'cursor'}
-              class:pointer-events-none={activeTool !== 'cursor'}
-            ></div>
-
-            <!-- Annotation overlay -->
-            <div
-              class="absolute inset-0 z-10 select-none"
-              class:pointer-events-none={activeTool === 'cursor'}
-              class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature'}
-              class:cursor-text={activeTool === 'text'}
-              class:cursor-copy={activeTool === 'note'}
-              role="presentation"
-              onpointerdown={(e) => handleOverlayPointerDown(pageNum, e)}
-              onpointermove={(e) => handleOverlayPointerMove(pageNum, e)}
-              onpointerup={() => handleOverlayPointerUp(pageNum)}
+        {#each tools as tool (tool.id)}
+          {@const Icon = tool.icon}
+          {@const selected = activeTool === tool.id}
+          <div class="relative">
+            <button
+              type="button"
+              onclick={() => {
+                if (tool.id === 'signature' && !activeSignatureUrl) {
+                  onOpenSignature();
+                  return;
+                }
+                if (tool.id === 'highlight') {
+                  hlPopupOpen = activeTool === 'highlight' ? !hlPopupOpen : true;
+                  penPopupOpen = false;
+                } else if (tool.id === 'draw') {
+                  penPopupOpen = activeTool === 'draw' ? !penPopupOpen : true;
+                  hlPopupOpen = false;
+                } else {
+                  hlPopupOpen = false;
+                  penPopupOpen = false;
+                }
+                onToolChange(tool.id);
+                inlineDraft = null;
+              }}
+              class={[
+                'inline-flex h-8 w-8 items-center justify-center rounded-[2px] transition-colors',
+                selected
+                  ? 'bg-accent-solid text-accent-ink'
+                  : 'text-ink-muted hover:bg-subtle hover:text-ink',
+              ].join(' ')}
+              title={tool.label}
+              aria-label={tool.label}
+              aria-pressed={selected}
             >
-              <!-- Saved highlights -->
-              {#each pageAnns as ann (ann.id)}
-                {#if ann.type === 'highlight'}
-                  <div
-                    class="pointer-events-none absolute rounded-[2px]"
-                    style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.2) * 100}%; height: ${(ann.height ?? 0.03) * 100}%; background: ${ann.color}; opacity: 0.34; mix-blend-mode: multiply;`}
-                  ></div>
-                {:else if ann.type === 'note'}
-                  <div
-                    class="group pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
-                    style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%;`}
-                  >
-                    <div
-                      class="flex h-5 w-5 items-center justify-center rounded border border-amber-700/60 bg-amber-200 text-[10px] font-semibold text-amber-950 shadow-sm"
-                      title={ann.text}
-                    >
-                      N
-                    </div>
-                    {#if ann.text}
-                      <div
-                        class="pointer-events-none absolute left-6 top-0 z-10 hidden w-44 rounded border border-line bg-surface px-2 py-1 text-[11px] leading-snug text-ink shadow-popover group-hover:block"
-                      >
-                        {ann.text}
-                      </div>
-                    {/if}
-                  </div>
-                {:else if ann.type === 'text'}
-                  <div
-                    class="pointer-events-none absolute rounded border border-accent/60 bg-white/90 px-1.5 py-0.5 text-xs font-medium text-[#1F242D] shadow-sm"
-                    style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%;`}
-                  >
-                    {ann.text}
-                  </div>
-                {:else if ann.type === 'signature' && ann.imageDataUrl}
-                  <img
-                    src={ann.imageDataUrl}
-                    alt="Signature"
-                    draggable="false"
-                    class="pointer-events-none absolute object-contain"
-                    style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.22) * 100}%; height: ${(ann.height ?? 0.08) * 100}%;`}
-                  />
-                {:else if ann.type === 'redact'}
-                  <div
-                    class="pointer-events-none absolute border border-red-500 bg-black/85"
-                    style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.2) * 100}%; height: ${(ann.height ?? 0.03) * 100}%;`}
-                  ></div>
-                {/if}
-              {/each}
+              <Icon size={15} strokeWidth={1.85} />
+            </button>
 
-              <!-- Saved & draft freehand polylines -->
-              <svg
-                class="pointer-events-none absolute inset-0 h-full w-full"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
+            <!-- Edge-style Highlight Popup (3 labeled modes + colors + thickness) -->
+            {#if tool.id === 'highlight' && hlPopupOpen}
+              <div
+                class="absolute left-10 top-0 z-40 w-56 rounded-[2px] border border-line bg-surface p-3 shadow-popover"
+                role="dialog"
+                aria-label={$t.toolHighlight}
               >
+                <div class="mb-2 flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-ink">{$t.colorLabel}</span>
+                  <button type="button" onclick={() => (hlPopupOpen = false)} class="text-ink-muted hover:text-ink">
+                    <X size={12} />
+                  </button>
+                </div>
+                <div class="flex items-center gap-2">
+                  {#each HL_COLORS as c}
+                    <button
+                      type="button"
+                      onclick={() => (hlColor = c)}
+                      class="h-6 w-6 rounded-full border-2 transition-transform hover:scale-110"
+                      class:border-ink={hlColor === c}
+                      class:border-transparent={hlColor !== c}
+                      style={`background: ${c};`}
+                      aria-label={c}
+                    ></button>
+                  {/each}
+                </div>
+                <div class="mt-3">
+                  <div class="mb-1 flex justify-between text-[11px] text-ink-muted">
+                    <span>{$t.thicknessLabel}</span>
+                    <span class="tabular-nums">{hlThickness}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="4"
+                    max="32"
+                    bind:value={hlThickness}
+                    class="w-full accent-accent"
+                  />
+                </div>
+                <div class="mt-3 flex flex-col gap-1 border-t border-line pt-2.5">
+                  <button
+                    type="button"
+                    onclick={() => (hlMode = 'text')}
+                    class={['flex items-center gap-2 rounded-[2px] border px-2 py-1.5 text-left text-xs', hlMode === 'text' ? 'border-accent bg-accent-soft font-medium text-ink' : 'border-transparent text-ink hover:bg-subtle'].join(' ')}
+                  >
+                    <TextSelect size={14} /> <span>{$t.hlModeText}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (hlMode = 'crop')}
+                    class={['flex items-center gap-2 rounded-[2px] border px-2 py-1.5 text-left text-xs', hlMode === 'crop' ? 'border-accent bg-accent-soft font-medium text-ink' : 'border-transparent text-ink hover:bg-subtle'].join(' ')}
+                  >
+                    <Crop size={14} /> <span>{$t.hlModeCrop}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (hlMode = 'pen')}
+                    class={['flex items-center gap-2 rounded-[2px] border px-2 py-1.5 text-left text-xs', hlMode === 'pen' ? 'border-accent bg-accent-soft font-medium text-ink' : 'border-transparent text-ink hover:bg-subtle'].join(' ')}
+                  >
+                    <Highlighter size={14} /> <span>{$t.hlModePen}</span>
+                  </button>
+                </div>
+              </div>
+            {/if}
+
+            <!-- Freehand Pen Popup (colors + thickness) -->
+            {#if tool.id === 'draw' && penPopupOpen}
+              <div
+                class="absolute left-10 top-0 z-40 w-48 rounded-[2px] border border-line bg-surface p-3 shadow-popover"
+                role="dialog"
+                aria-label={$t.toolDraw}
+              >
+                <div class="mb-2 flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-ink">{$t.colorLabel}</span>
+                  <button type="button" onclick={() => (penPopupOpen = false)} class="text-ink-muted hover:text-ink">
+                    <X size={12} />
+                  </button>
+                </div>
+                <div class="flex items-center gap-2">
+                  {#each PEN_COLORS as c}
+                    <button
+                      type="button"
+                      onclick={() => (penColor = c)}
+                      class="h-5 w-5 rounded-full border-2 transition-transform hover:scale-110"
+                      class:border-ink={penColor === c}
+                      class:border-transparent={penColor !== c}
+                      style={`background: ${c};`}
+                      aria-label={c}
+                    ></button>
+                  {/each}
+                </div>
+                <div class="mt-3">
+                  <div class="mb-1 flex justify-between text-[11px] text-ink-muted">
+                    <span>{$t.thicknessLabel}</span>
+                    <span class="tabular-nums">{penThickness}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="14"
+                    bind:value={penThickness}
+                    class="w-full accent-accent"
+                  />
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/each}
+
+        <div class="my-1 h-px w-6 bg-line"></div>
+
+        <button
+          type="button"
+          disabled={activeTab.annotations.length === 0}
+          onclick={onUndoAnnotation}
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-35"
+          title={`${$t.undoAnnotation} (Ctrl+Z)`}
+          aria-label={$t.undoAnnotation}
+        >
+          <Undo2 size={14} strokeWidth={1.8} />
+        </button>
+
+        <button
+          type="button"
+          disabled={!activeTab.annotations.some((a) => a.page === activeTab.currentPage)}
+          onclick={() => onClearPageAnnotations(activeTab.currentPage)}
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-accent disabled:opacity-35"
+          title={$t.clearAnnotations}
+          aria-label={$t.clearAnnotations}
+        >
+          <Trash2 size={14} strokeWidth={1.8} />
+        </button>
+      </div>
+
+      <!-- Virtualized Scrollable Page Canvas -->
+      <div
+        bind:this={scrollEl}
+        onscroll={scheduleRecomputeVisible}
+        class="min-h-0 min-w-0 flex-1 overflow-auto px-6 py-5"
+      >
+        <div
+          class={[
+            bookView
+              ? 'mx-auto grid w-max min-w-full items-start justify-center'
+              : 'mx-auto flex w-max min-w-full flex-col items-center',
+            gapless ? 'gap-0' : 'gap-6',
+          ].join(' ')}
+          style={bookView ? 'grid-template-columns: repeat(2, max-content);' : undefined}
+        >
+          {#each pages as pageNum (pageNum)}
+            {@const rot = activeTab.rotationByPage[pageNum] ?? 0}
+            {@const est = getEstimatedSize(pageNum, activeTab.zoom, rot)}
+            {@const pageAnns = activeTab.annotations.filter((a) => a.page === pageNum)}
+            {@const hasSearchHit = searchMatches.some((m) => m.page === pageNum)}
+            {@const isCurrentSearchHit = searchMatches[searchIndex]?.page === pageNum}
+            <div
+              use:pageObserverAction={pageNum}
+              class={[
+                'relative shrink-0 overflow-hidden rounded-none bg-white',
+                gapless ? 'border-0' : 'border border-line/60 shadow-page dark:shadow-page-dark',
+                isCurrentSearchHit ? 'ring-2 ring-accent' : hasSearchHit ? 'ring-1 ring-accent/60' : '',
+              ].join(' ')}
+              style={`width: ${est.width}px; height: ${est.height}px;`}
+            >
+              <canvas
+                use:registerCanvas={pageNum}
+                class={`block h-full w-full bg-white ${filterClass}`}
+              ></canvas>
+
+              <!-- Selectable PDF.js TextLayer (active in cursor OR highlight:text mode) -->
+              <div
+                use:registerTextLayer={pageNum}
+                role="presentation"
+                onmouseup={() => handleTextLayerMouseUp(pageNum)}
+                class="pdfcake-text-layer"
+                class:pointer-events-auto={activeTool === 'cursor' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-none={activeTool !== 'cursor' && !(activeTool === 'highlight' && hlMode === 'text')}
+              ></div>
+
+              <!-- Annotation overlay -->
+              <div
+                class="absolute inset-0 z-10 select-none"
+                class:pointer-events-none={activeTool === 'cursor' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature'}
+                class:cursor-text={activeTool === 'text'}
+                class:cursor-copy={activeTool === 'note'}
+                role="presentation"
+                onpointerdown={(e) => handleOverlayPointerDown(pageNum, e)}
+                onpointermove={(e) => handleOverlayPointerMove(pageNum, e)}
+                onpointerup={() => handleOverlayPointerUp(pageNum)}
+              >
+                <!-- Saved annotations (draggable in cursor mode!) -->
                 {#each pageAnns as ann (ann.id)}
-                  {#if ann.type === 'draw' && ann.points && ann.points.length >= 2}
+                  {#if ann.type === 'highlight'}
+                    <div
+                      role="presentation"
+                      onpointerdown={(e) => startDragAnnotation(ann, e)}
+                      class={['absolute rounded-[1px]', activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none'].join(' ')}
+                      style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.2) * 100}%; height: ${(ann.height ?? 0.03) * 100}%; background: ${ann.color}; opacity: 0.34; mix-blend-mode: multiply;`}
+                    ></div>
+                  {:else if ann.type === 'note'}
+                    <div
+                      role="presentation"
+                      onpointerdown={(e) => startDragAnnotation(ann, e)}
+                      class="group pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-move"
+                      style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%;`}
+                    >
+                      <div
+                        class="flex h-5 w-5 items-center justify-center rounded-[2px] border border-amber-700/60 bg-amber-200 text-[10px] font-semibold text-amber-950 shadow-sm"
+                        title={ann.text}
+                      >
+                        N
+                      </div>
+                      {#if ann.text}
+                        <div
+                          class="pointer-events-none absolute left-6 top-0 z-10 hidden w-44 rounded-[2px] border border-line bg-surface px-2 py-1 text-[11px] leading-snug text-ink shadow-popover group-hover:block"
+                        >
+                          {ann.text}
+                        </div>
+                      {/if}
+                    </div>
+                  {:else if ann.type === 'text'}
+                    <div
+                      role="presentation"
+                      onpointerdown={(e) => startDragAnnotation(ann, e)}
+                      class={[
+                        'absolute rounded-[2px] border border-accent/60 bg-white/90 px-1.5 py-0.5 shadow-sm',
+                        activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none',
+                      ].join(' ')}
+                      style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; color: ${ann.color}; font-size: ${ann.fontSize ?? 12}px; font-weight: ${ann.bold ? 700 : 500};`}
+                    >
+                      {ann.text}
+                    </div>
+                  {:else if ann.type === 'signature' && ann.imageDataUrl}
+                    <img
+                      src={ann.imageDataUrl}
+                      alt="Signature"
+                      draggable="false"
+                      onpointerdown={(e) => startDragAnnotation(ann, e)}
+                      class={['absolute object-contain', activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none'].join(' ')}
+                      style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.22) * 100}%; height: ${(ann.height ?? 0.08) * 100}%;`}
+                    />
+                  {:else if ann.type === 'redact'}
+                    <div
+                      role="presentation"
+                      onpointerdown={(e) => startDragAnnotation(ann, e)}
+                      class={['absolute border border-red-500 bg-black/85', activeTool === 'cursor' ? 'pointer-events-auto cursor-move' : 'pointer-events-none'].join(' ')}
+                      style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; width: ${(ann.width ?? 0.2) * 100}%; height: ${(ann.height ?? 0.03) * 100}%;`}
+                    ></div>
+                  {/if}
+                {/each}
+
+                <!-- Saved & draft freehand polylines (draw + highlight pen) -->
+                <svg
+                  class="pointer-events-none absolute inset-0 h-full w-full"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                >
+                  {#each pageAnns as ann (ann.id)}
+                    {#if ann.type === 'draw' && ann.points && ann.points.length >= 2}
+                      <polyline
+                        points={pointsToSvg(ann.points)}
+                        fill="none"
+                        stroke={ann.color}
+                        stroke-width={strokeWidthToSvg(ann.strokeWidth)}
+                        stroke-opacity={(ann.strokeWidth ?? 0) > 10 ? 0.38 : 1}
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    {/if}
+                  {/each}
+                  {#if drawDraft && drawDraft.page === pageNum && drawDraft.points.length >= 2}
                     <polyline
-                      points={pointsToSvg(ann.points)}
+                      points={pointsToSvg(drawDraft.points)}
                       fill="none"
-                      stroke={ann.color}
-                      stroke-width="0.45"
+                      stroke={drawDraft.color}
+                      stroke-width={strokeWidthToSvg(drawDraft.isHighlighter ? drawDraft.strokeWidth * 2.2 : drawDraft.strokeWidth)}
+                      stroke-opacity={drawDraft.isHighlighter ? 0.4 : 1}
                       stroke-linecap="round"
                       stroke-linejoin="round"
                     />
                   {/if}
-                {/each}
-                {#if drawDraft && drawDraft.page === pageNum && drawDraft.points.length >= 2}
-                  <polyline
-                    points={pointsToSvg(drawDraft.points)}
-                    fill="none"
-                    stroke="#D95D39"
-                    stroke-width="0.45"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
+                </svg>
+
+                <!-- Highlight / Redact preview while dragging -->
+                {#if highlightDraft && highlightDraft.page === pageNum}
+                  {@const lx = Math.min(highlightDraft.startX, highlightDraft.currX)}
+                  {@const ty = Math.min(highlightDraft.startY, highlightDraft.currY)}
+                  {@const lw = Math.abs(highlightDraft.currX - highlightDraft.startX)}
+                  {@const lh = Math.max(0.022, Math.abs(highlightDraft.currY - highlightDraft.startY))}
+                  <div
+                    class={[
+                      'pointer-events-none absolute rounded-[1px] border',
+                      activeTool === 'redact' ? 'border-red-500 bg-black/65' : 'border-accent/80',
+                    ].join(' ')}
+                    style={`left: ${lx * 100}%; top: ${ty * 100}%; width: ${lw * 100}%; height: ${lh * 100}%; ${activeTool === 'redact' ? '' : `background: ${hlColor}; opacity: 0.4;`}`}
+                  ></div>
                 {/if}
-              </svg>
 
-              <!-- Highlight / Redact preview while dragging -->
-              {#if highlightDraft && highlightDraft.page === pageNum}
-                {@const lx = Math.min(highlightDraft.startX, highlightDraft.currX)}
-                {@const ty = Math.min(highlightDraft.startY, highlightDraft.currY)}
-                {@const lw = Math.abs(highlightDraft.currX - highlightDraft.startX)}
-                {@const lh = Math.max(0.022, Math.abs(highlightDraft.currY - highlightDraft.startY))}
-                <div
-                  class={[
-                    'pointer-events-none absolute rounded-[2px] border',
-                    activeTool === 'redact'
-                      ? 'border-red-500 bg-black/65'
-                      : 'border-amber-500/70 bg-amber-300/35',
-                  ].join(' ')}
-                  style={`left: ${lx * 100}%; top: ${ty * 100}%; width: ${lw * 100}%; height: ${lh * 100}%;`}
-                ></div>
-              {/if}
-
-              <!-- Inline note / text composer -->
-              {#if inlineDraft && inlineDraft.page === pageNum}
-                <div
-                  class="pointer-events-auto absolute z-20 flex items-center gap-1 rounded-md border border-line bg-surface p-1 shadow-popover"
-                  style={`left: ${Math.min(72, inlineDraft.x * 100)}%; top: ${Math.min(88, inlineDraft.y * 100)}%;`}
-                  role="presentation"
-                  onpointerdown={(e) => e.stopPropagation()}
-                >
-                  <input
-                    type="text"
-                    bind:value={inlineDraft.value}
-                    placeholder={inlineDraft.type === 'note' ? $t.notePrompt : $t.textPrompt}
-                    onkeydown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commitInlineDraft();
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        inlineDraft = null;
-                      }
-                    }}
-                    class="h-7 w-44 rounded bg-canvas px-2 text-xs text-ink focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onclick={commitInlineDraft}
-                    class="h-7 rounded bg-accent-solid px-2 text-[11px] font-medium text-accent-ink"
+                <!-- Interactive Draggable & Resizable Watermark Preview Overlay -->
+                {#if watermarkDraft && (watermarkDraft.applyAllPages || pageNum === activeTab.currentPage)}
+                  <div
+                    role="presentation"
+                    onpointerdown={(e) => startDragWatermark('move', pageNum, e)}
+                    class="pointer-events-auto absolute z-20 -translate-x-1/2 -translate-y-1/2 cursor-move border border-dashed border-accent bg-transparent p-1.5"
+                    style={`left: ${watermarkDraft.x * 100}%; top: ${watermarkDraft.y * 100}%; transform: translate(-50%, -50%) rotate(${watermarkDraft.rotation}deg) scale(${watermarkDraft.scale}); opacity: ${watermarkDraft.opacity};`}
                   >
-                    OK
-                  </button>
-                </div>
-              {/if}
-            </div>
+                    {#if watermarkDraft.kind === 'image' && watermarkDraft.imageDataUrl}
+                      <img
+                        src={watermarkDraft.imageDataUrl}
+                        alt="Watermark preview"
+                        draggable="false"
+                        class="pointer-events-none max-h-28 max-w-44 object-contain"
+                      />
+                    {:else}
+                      <span
+                        class="pointer-events-none select-none whitespace-nowrap font-bold tracking-wider"
+                        style={`color: ${watermarkDraft.color}; font-size: ${watermarkDraft.fontSize}px;`}
+                      >
+                        {watermarkDraft.text || 'WATERMARK'}
+                      </span>
+                    {/if}
+                    <div
+                      role="presentation"
+                      onpointerdown={(e) => startDragWatermark('resize', pageNum, e)}
+                      title="Drag to resize"
+                      class="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize border border-white bg-accent-solid"
+                    ></div>
+                  </div>
+                {/if}
 
-            <!-- Subtle page number badge -->
-            <span
-              class="tabular-nums pointer-events-none absolute bottom-2 right-2 rounded bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-opacity hover:opacity-100"
-            >
-              {pageNum}
-            </span>
-          </div>
-        {/each}
+                <!-- Inline note / text composer -->
+                {#if inlineDraft && inlineDraft.page === pageNum}
+                  <div
+                    class="pointer-events-auto absolute z-20 flex items-center gap-1 rounded-[2px] border border-line bg-surface p-1 shadow-popover"
+                    style={`left: ${Math.min(72, inlineDraft.x * 100)}%; top: ${Math.min(88, inlineDraft.y * 100)}%;`}
+                    role="presentation"
+                    onpointerdown={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="text"
+                      bind:value={inlineDraft.value}
+                      placeholder={inlineDraft.type === 'note' ? $t.notePrompt : $t.textPrompt}
+                      onkeydown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitInlineDraft();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          inlineDraft = null;
+                        }
+                      }}
+                      class="h-7 w-44 rounded-[2px] bg-canvas px-2 text-xs text-ink focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onclick={commitInlineDraft}
+                      class="h-7 rounded-[2px] bg-accent-solid px-2 text-[11px] font-medium text-accent-ink"
+                    >
+                      OK
+                    </button>
+                  </div>
+                {/if}
+              </div>
+
+              <!-- Subtle page number badge -->
+              <span
+                class="tabular-nums pointer-events-none absolute bottom-2 right-2 rounded-[2px] bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-opacity hover:opacity-100"
+              >
+                {pageNum}
+              </span>
+            </div>
+          {/each}
+        </div>
       </div>
+
+      <!-- Docked Right Utility Rail -->
+      <div
+        data-tour="right-rail"
+        class="relative z-20 flex w-12 shrink-0 flex-col items-center justify-between border-l border-line bg-surface py-2"
+        aria-label="Document utilities"
+      >
+        <div class="flex flex-col items-center gap-1">
+          <button
+            type="button"
+            onclick={onToggleSidebar}
+            class={[
+              'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
+              sidebarOpen ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+            ].join(' ')}
+            title={`${$t.toggleSidebar} (Ctrl+B)`}
+            aria-label={$t.toggleSidebar}
+          >
+            <PanelLeft size={14} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onclick={onToggleBookView}
+            class={[
+              'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
+              bookView ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+            ].join(' ')}
+            title={bookView ? $t.singleView : $t.bookView}
+            aria-label={bookView ? $t.singleView : $t.bookView}
+          >
+            <BookOpen size={14} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onclick={() => onToggleGapless?.()}
+            class={[
+              'inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors',
+              gapless ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+            ].join(' ')}
+            title={gapless ? $t.spacedMode : $t.gaplessMode}
+            aria-label={gapless ? $t.spacedMode : $t.gaplessMode}
+          >
+            <AlignJustify size={14} strokeWidth={1.8} />
+          </button>
+        </div>
+
+        <div class="flex flex-col items-center gap-1">
+          <input
+            type="text"
+            inputmode="numeric"
+            bind:value={pageInput}
+            onblur={commitPageInput}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitPageInput();
+                (e.currentTarget as HTMLInputElement).blur();
+              }
+            }}
+            class="tabular-nums h-6 w-8 rounded-[2px] border border-line bg-canvas text-center text-[11px] font-medium text-ink focus:border-accent focus:outline-none"
+            aria-label={$t.pageInputLabel}
+          />
+          <span class="tabular-nums text-[10px] text-ink-muted">{activeTab.pageCount}</span>
+
+          <button
+            type="button"
+            disabled={activeTab.currentPage <= 1}
+            onclick={() => onJumpPage(activeTab.currentPage - 1)}
+            class="inline-flex h-6 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+            aria-label={$t.searchPrev}
+          >
+            <ChevronUp size={13} />
+          </button>
+          <button
+            type="button"
+            disabled={activeTab.currentPage >= activeTab.pageCount}
+            onclick={() => onJumpPage(activeTab.currentPage + 1)}
+            class="inline-flex h-6 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+            aria-label={$t.searchNext}
+          >
+            <ChevronDown size={13} />
+          </button>
+
+          <div class="my-0.5 h-px w-6 bg-line"></div>
+
+          <button
+            type="button"
+            onclick={onRotateCurrent}
+            class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink"
+            title={$t.rotatePage}
+            aria-label={$t.rotatePage}
+          >
+            <RotateCw size={13} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onclick={onFitWidth}
+            class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink"
+            title={$t.fitWidth}
+            aria-label={$t.fitWidth}
+          >
+            <Maximize2 size={13} strokeWidth={1.8} />
+          </button>
+
+          <!-- Vertical Zoom Slider Popup (50%-200% draggable) + Manual % Input -->
+          <div class="relative flex flex-col items-center">
+            <input
+              type="text"
+              inputmode="numeric"
+              bind:value={zoomInput}
+              onfocus={() => (zoomSliderOpen = true)}
+              onblur={commitZoomInput}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitZoomInput();
+                  (e.currentTarget as HTMLInputElement).blur();
+                }
+              }}
+              class="tabular-nums h-6 w-10 rounded-[2px] border border-line bg-canvas text-center text-[10px] font-medium text-ink focus:border-accent focus:outline-none"
+              title="Zoom % (50–200 slider / 40–300 manual)"
+              aria-label="Zoom percentage"
+            />
+            {#if zoomSliderOpen}
+              <div
+                class="absolute bottom-7 right-11 z-40 flex flex-col items-center gap-2 rounded-[2px] border border-line bg-surface p-2 shadow-popover"
+              >
+                <span class="tabular-nums text-[10px] text-ink-muted">200%</span>
+                <input
+                  type="range"
+                  min="50"
+                  max="200"
+                  step="5"
+                  value={Math.min(200, Math.max(50, Math.round(activeTab.zoom * 100)))}
+                  oninput={(e) => onZoomChange(Number((Number((e.currentTarget as HTMLInputElement).value) / 100).toFixed(2)))}
+                  class="h-28 w-4 cursor-pointer accent-accent"
+                  style="writing-mode: vertical-lr; direction: rtl;"
+                  aria-label="Zoom slider"
+                />
+                <span class="tabular-nums text-[10px] text-ink-muted">50%</span>
+                <button
+                  type="button"
+                  onclick={() => (zoomSliderOpen = false)}
+                  class="text-[10px] text-ink-muted hover:text-ink"
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            {/if}
+          </div>
+
+          <button
+            type="button"
+            onclick={() => onZoomChange(Number(Math.min(3, activeTab.zoom + 0.15).toFixed(2)))}
+            class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink"
+            title={$t.zoomIn}
+            aria-label={$t.zoomIn}
+          >
+            <ZoomIn size={13} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onclick={() => onZoomChange(Number(Math.max(0.4, activeTab.zoom - 0.15).toFixed(2)))}
+            class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink"
+            title={$t.zoomOut}
+            aria-label={$t.zoomOut}
+          >
+            <ZoomOut size={13} strokeWidth={1.8} />
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline Ctrl+F Search Bar + Match Results List -->
+      {#if searchOpen}
+        <div class="absolute right-14 top-3 z-30 flex w-72 flex-col rounded-[2px] border border-line bg-surface shadow-popover">
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5">
+            <Search size={14} class="shrink-0 text-ink-muted" strokeWidth={1.75} />
+            <input
+              bind:this={searchInputEl}
+              type="text"
+              bind:value={searchQuery}
+              oninput={handleSearchInput}
+              onkeydown={(e) => {
+                if (e.key === 'Escape') {
+                  onCloseSearch();
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  stepSearch(e.shiftKey ? -1 : 1);
+                }
+              }}
+              placeholder={$t.searchPlaceholder}
+              class="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
+            />
+            <span class="tabular-nums min-w-[38px] text-center text-[11px] text-ink-muted">
+              {#if searching}
+                ...
+              {:else if searchQuery.trim() && searchMatches.length === 0}
+                0 / 0
+              {:else if searchMatches.length > 0}
+                {searchIndex + 1} / {searchMatches.length}
+              {/if}
+            </span>
+            <button
+              type="button"
+              disabled={searchMatches.length === 0}
+              onclick={() => stepSearch(-1)}
+              class="inline-flex h-6 w-6 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-35"
+              aria-label={$t.searchPrev}
+            >
+              <ChevronUp size={14} />
+            </button>
+            <button
+              type="button"
+              disabled={searchMatches.length === 0}
+              onclick={() => stepSearch(1)}
+              class="inline-flex h-6 w-6 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-35"
+              aria-label={$t.searchNext}
+            >
+              <ChevronDown size={14} />
+            </button>
+            <button
+              type="button"
+              onclick={onCloseSearch}
+              class="inline-flex h-6 w-6 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink"
+              aria-label={$t.searchClose}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          {#if searchMatches.length > 0}
+            <div class="max-h-52 overflow-y-auto border-t border-line">
+              {#each searchMatches as match, idx (`${match.page}-${match.indexInPage}-${idx}`)}
+                <button
+                  type="button"
+                  onclick={() => jumpToSearchMatch(idx)}
+                  class={[
+                    'flex w-full items-start gap-2 border-b border-line/50 px-2.5 py-1.5 text-left text-[11px] transition-colors last:border-b-0',
+                    idx === searchIndex ? 'bg-accent-soft text-ink' : 'hover:bg-subtle text-ink-muted',
+                  ].join(' ')}
+                >
+                  <span class="tabular-nums shrink-0 rounded-[2px] bg-canvas px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+                    p.{match.page}
+                  </span>
+                  <span class="line-clamp-2 min-w-0 flex-1 text-ink">{match.snippet}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
     </div>
   {/if}
 </main>

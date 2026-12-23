@@ -3,33 +3,33 @@
 @tailwind utilities;
 
 :root {
-  /* Warm Paper Light */
-  --color-canvas: 250 247 242;       /* #FAF7F2 */
+  /* Default: Crimson Mint (Light) — #BA1200, #E9FFF9, #439775 */
+  --color-canvas: 244 252 249;       /* derived from #E9FFF9 */
   --color-surface: 255 255 255;      /* #FFFFFF */
-  --color-subtle: 242 237 229;       /* #F2EDE5 */
-  --color-ink: 31 36 45;             /* #1F242D */
-  --color-ink-muted: 95 100 112;     /* #5F6470 - AA contrast on paper & white */
-  --color-line: 232 225 215;         /* #E8E1D7 */
-  --color-accent: 217 93 57;         /* #D95D39 */
-  --color-accent-solid: 194 77 44;   /* #C24D2C - >= 4.9:1 contrast with white ink */
-  --color-accent-hover: 173 66 36;   /* #AD4224 */
-  --color-accent-soft: 249 233 227;  /* #F9E9E3 */
-  --color-accent-ink: 255 255 255;   /* #FFFFFF */
+  --color-subtle: 225 244 238;
+  --color-ink: 27 38 34;
+  --color-ink-muted: 73 97 89;
+  --color-line: 187 220 210;
+  --color-accent: 186 18 0;          /* #BA1200 */
+  --color-accent-solid: 186 18 0;
+  --color-accent-hover: 155 15 0;
+  --color-accent-soft: 233 255 249;  /* #E9FFF9 */
+  --color-accent-ink: 255 255 255;
 }
 
 .dark {
-  /* Charcoal Dark */
-  --color-canvas: 20 22 27;          /* #14161B */
-  --color-surface: 28 31 38;         /* #1C1F26 */
-  --color-subtle: 36 40 49;          /* #242831 */
-  --color-ink: 244 241 236;          /* #F4F1EC */
-  --color-ink-muted: 162 169 182;    /* #A2A9B6 - AA contrast on dark */
-  --color-line: 46 51 62;            /* #2E333E */
-  --color-accent: 244 140 102;       /* #F48C66 */
-  --color-accent-solid: 244 140 102; /* #F48C66 - >= 7.5:1 contrast with dark ink */
-  --color-accent-hover: 247 160 128; /* #F7A080 */
-  --color-accent-soft: 58 37 31;     /* #3A251F */
-  --color-accent-ink: 20 22 27;      /* #14161B */
+  /* Discord-Inspired Dark (#2c2d32, #323339, #36373e, #414248) + Crimson Mint */
+  --color-canvas: 50 51 57;          /* #323339 */
+  --color-surface: 54 55 62;         /* #36373e */
+  --color-subtle: 65 66 72;          /* #414248 */
+  --color-ink: 242 243 245;          /* #F2F3F5 */
+  --color-ink-muted: 181 186 193;    /* #B5BAC1 */
+  --color-line: 76 78 87;            /* #4C4E57 */
+  --color-accent: 67 151 117;        /* #439775 */
+  --color-accent-solid: 67 151 117;
+  --color-accent-hover: 83 172 136;
+  --color-accent-soft: 44 74 62;
+  --color-accent-ink: 255 255 255;
 }
 
 html,

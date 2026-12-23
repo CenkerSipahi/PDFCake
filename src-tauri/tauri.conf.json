@@ -51,7 +51,9 @@
       "nsis": {
         "languages": ["English", "Turkish"],
         "displayLanguageSelector": true,
-        "installerHooks": "nsis/hooks.nsh"
+        "installerHooks": "nsis/hooks.nsh",
+        "sidebarImage": "nsis/sidebar.bmp",
+        "headerImage": "nsis/header.bmp"
       }
     }
   }

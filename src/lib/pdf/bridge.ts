@@ -439,6 +439,15 @@ export async function getStartupFiles(): Promise<string[]> {
   }
 }
 
+export async function readPdfFile(filePath: string): Promise<Uint8Array> {
+  if (isTauri()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const bytes = await invoke<number[]>('read_pdf_file', { path: filePath });
+    return new Uint8Array(bytes);
+  }
+  throw new Error('Reading disk paths requires the PDFCake desktop app.');
+}
+
 export async function getInitialLanguage(): Promise<'en' | 'tr' | null> {
   if (!isTauri()) return null;
   try {

@@ -8,7 +8,7 @@
   import LanguageSetupModal from './lib/components/LanguageSetupModal.svelte';
   import MetadataModal from './lib/components/MetadataModal.svelte';
   import PageToolsModal, { type ToolsTab } from './lib/components/PageToolsModal.svelte';
-  import PdfViewport from './lib/components/PdfViewport.svelte';
+  import PdfViewport, { type InteractiveWatermarkDraft } from './lib/components/PdfViewport.svelte';
   import ProtectModal, { type ProtectTab } from './lib/components/ProtectModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
@@ -24,6 +24,7 @@
     getStartupFiles,
     isTauri,
     openPdfFiles,
+    readPdfFile,
     savePdfBytes,
     splitPdf,
     stripMetadata,
@@ -34,9 +35,11 @@
     getPageDimensions,
     loadPdfDocument,
     printPdfDocument,
+    renderFirstPageThumbnailDataUrl,
     renderPageWithRedactionsPngBytes,
     type LoadedPdfDocument,
   } from './lib/pdf/viewerEngine';
+  import { applyPalette, loadPalette, type PaletteId } from './lib/theme';
   import {
     clearRecentFiles,
     loadRecentFiles,
@@ -65,11 +68,23 @@
 
   let tabs = $state<PdfTab[]>([]);
   let activeTabId = $state<string | null>(null);
-  let showingHome = $state(false);
+  let showingHome = $state(true);
   let sidebarOpen = $state(true);
   let theme = $state<ThemeMode>(readInitialTheme());
+  let palette = $state<PaletteId>(loadPalette());
   let readingFilter = $state<ReadingFilter>('original');
   let saving = $state(false);
+  let gapless = $state(false);
+  let editRibbonOpen = $state(false);
+  let editFontSize = $state(14);
+  let editBold = $state(false);
+  let editColor = $state('#BA1200');
+  let watermarkDraft = $state<InteractiveWatermarkDraft | null>(null);
+
+  // Per-tab annotation Undo/Redo stacks
+  const undoStacks = new Map<string, AnnotationItem[][]>();
+  const redoStacks = new Map<string, AnnotationItem[][]>();
+  let historyTick = $state(0);
 
   let activeTool = $state<AnnotationTool>('cursor');
   let activeSignatureUrl = $state('');
@@ -93,11 +108,8 @@
 
   async function maybeStartWalkthrough() {
     if (!shouldShowWalkthrough()) return;
-    if (tabs.length === 0) {
-      await handleOpenSample();
-    } else {
-      showingHome = false;
-    }
+    if (tabs.length === 0) return;
+    showingHome = false;
     walkthroughOpen = true;
   }
 
@@ -123,17 +135,33 @@
   async function handleSelectInitialLanguage(choice: Language) {
     await setLanguage(choice);
     languageSetupOpen = false;
-    await maybeStartWalkthrough();
+    if (tabs.length > 0) {
+      await maybeStartWalkthrough();
+    }
   }
 
   $effect(() => {
     if (startupChecked) return;
     startupChecked = true;
+    applyPalette(palette, theme);
     void (async () => {
       const installerLang = await getInitialLanguage();
       const resolved = await initLanguage(installerLang);
 
       if (isTauri()) {
+        // Listen for single-instance "Open With" PDF paths sent from secondary launches
+        try {
+          const { listen } = await import('@tauri-apps/api/event');
+          await listen<string[]>('open-external-pdf', (event) => {
+            const incoming = event.payload ?? [];
+            for (const p of incoming) {
+              void openDiskPath(p);
+            }
+          });
+        } catch {
+          // ignore if event bridge unavailable
+        }
+
         const paths = await getStartupFiles();
         for (const p of paths) {
           await openDiskPath(p);
@@ -142,9 +170,8 @@
 
       if (!resolved) {
         languageSetupOpen = true;
-      } else {
-        await maybeStartWalkthrough();
       }
+      // Stay on Home Screen on startup unless a PDF was opened via file association!
     })();
   });
 
@@ -181,6 +208,14 @@
   let activeOutline = $state<OutlineItem[]>([]);
 
   const activeTab = $derived(tabs.find((item) => item.id === activeTabId) ?? null);
+  const canUndo = $derived.by(() => {
+    void historyTick;
+    return activeTab ? (undoStacks.get(activeTab.id)?.length ?? 0) > 0 : false;
+  });
+  const canRedo = $derived.by(() => {
+    void historyTick;
+    return activeTab ? (redoStacks.get(activeTab.id)?.length ?? 0) > 0 : false;
+  });
 
   function showStatus(message: string, isError = false) {
     if (toastTimer) clearTimeout(toastTimer);
@@ -196,12 +231,12 @@
 
   function applyTheme(next: ThemeMode) {
     theme = next;
-    try {
-      document.documentElement.classList.toggle('dark', next === 'dark');
-      localStorage.setItem('pdfcake_theme', next);
-    } catch {
-      // Ignore storage access errors
-    }
+    applyPalette(palette, next);
+  }
+
+  function handleSelectPalette(next: PaletteId) {
+    palette = next;
+    applyPalette(next, theme);
   }
 
   function handleToggleTheme() {
@@ -322,8 +357,15 @@
     showingHome = false;
     activeDoc = doc;
     activeOutline = await extractOutline(doc);
-    recentFiles = recordRecentFile({ name, filePath, pageCount: doc.numPages });
+    const thumbnailDataUrl = await renderFirstPageThumbnailDataUrl(doc);
+    recentFiles = recordRecentFile({ name, filePath, pageCount: doc.numPages, thumbnailDataUrl });
     persistSession();
+    // Show guided walkthrough the FIRST time any PDF is opened
+    if (shouldShowWalkthrough() && !languageSetupOpen) {
+      setTimeout(() => {
+        walkthroughOpen = true;
+      }, 120);
+    }
   }
 
   async function submitPassword() {
@@ -346,11 +388,10 @@
       return;
     }
     try {
-      const { readFile } = await import('@tauri-apps/plugin-fs');
-      const data = await readFile(filePath);
+      const data = await readPdfFile(filePath);
       const parts = filePath.split(/[/\\]/);
       const name = parts[parts.length - 1] || 'document.pdf';
-      await openTabFromBytes(name, new Uint8Array(data), filePath);
+      await openTabFromBytes(name, data, filePath);
     } catch {
       showStatus($t.errorOpen, true);
     }
@@ -545,8 +586,18 @@
     }
   }
 
+  function pushUndoSnapshot(tab: PdfTab) {
+    const stack = undoStacks.get(tab.id) ?? [];
+    stack.push(tab.annotations.map((a) => ({ ...a })));
+    if (stack.length > 50) stack.shift();
+    undoStacks.set(tab.id, stack);
+    redoStacks.set(tab.id, []);
+    historyTick += 1;
+  }
+
   function handleAddAnnotation(item: AnnotationItem) {
     if (!activeTab) return;
+    pushUndoSnapshot(activeTab);
     tabs = tabs.map((tab) =>
       tab.id === activeTab.id
         ? { ...tab, annotations: [...tab.annotations, item], dirty: true }
@@ -554,17 +605,60 @@
     );
   }
 
-  function handleUndoAnnotation() {
-    if (!activeTab || activeTab.annotations.length === 0) return;
+  function handleUpdateAnnotation(id: string, patch: Partial<AnnotationItem>) {
+    if (!activeTab) return;
     tabs = tabs.map((tab) =>
       tab.id === activeTab.id
-        ? { ...tab, annotations: tab.annotations.slice(0, -1), dirty: true }
+        ? {
+            ...tab,
+            annotations: tab.annotations.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+            dirty: true,
+          }
         : tab,
+    );
+  }
+
+  function handleUndoAnnotation() {
+    if (!activeTab) return;
+    const undo = undoStacks.get(activeTab.id) ?? [];
+    if (undo.length === 0) {
+      if (activeTab.annotations.length === 0) return;
+      tabs = tabs.map((tab) =>
+        tab.id === activeTab.id
+          ? { ...tab, annotations: tab.annotations.slice(0, -1), dirty: true }
+          : tab,
+      );
+      return;
+    }
+    const prev = undo.pop()!;
+    const redo = redoStacks.get(activeTab.id) ?? [];
+    redo.push(activeTab.annotations.map((a) => ({ ...a })));
+    undoStacks.set(activeTab.id, undo);
+    redoStacks.set(activeTab.id, redo);
+    historyTick += 1;
+    tabs = tabs.map((tab) =>
+      tab.id === activeTab.id ? { ...tab, annotations: prev, dirty: true } : tab,
+    );
+  }
+
+  function handleRedoAnnotation() {
+    if (!activeTab) return;
+    const redo = redoStacks.get(activeTab.id) ?? [];
+    if (redo.length === 0) return;
+    const next = redo.pop()!;
+    const undo = undoStacks.get(activeTab.id) ?? [];
+    undo.push(activeTab.annotations.map((a) => ({ ...a })));
+    undoStacks.set(activeTab.id, undo);
+    redoStacks.set(activeTab.id, redo);
+    historyTick += 1;
+    tabs = tabs.map((tab) =>
+      tab.id === activeTab.id ? { ...tab, annotations: next, dirty: true } : tab,
     );
   }
 
   function handleClearPageAnnotations(pageNum: number) {
     if (!activeTab) return;
+    pushUndoSnapshot(activeTab);
     tabs = tabs.map((tab) =>
       tab.id === activeTab.id
         ? {
@@ -574,6 +668,88 @@
           }
         : tab,
     );
+  }
+
+  function handleOpenInteractiveWatermark() {
+    if (!activeTab) return;
+    watermarkDraft = {
+      kind: 'text',
+      text: 'CONFIDENTIAL',
+      color: editColor,
+      fontSize: 32,
+      rotation: -35,
+      opacity: 0.35,
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+      applyAllPages: true,
+    };
+  }
+
+  async function handleCommitWatermark(draft: InteractiveWatermarkDraft) {
+    if (!activeTab) return;
+    try {
+      const { PDFDocument, StandardFonts, degrees, rgb } = await import('pdf-lib');
+      const doc = await PDFDocument.load(activeTab.bytes, { updateMetadata: false });
+      const pages = doc.getPages();
+      const targetIndices = draft.applyAllPages
+        ? pages.map((_, i) => i)
+        : [Math.min(Math.max(0, activeTab.currentPage - 1), pages.length - 1)];
+
+      const hexToRgb = (hex: string) => {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.slice(0, 2) || 'ba', 16) / 255;
+        const g = parseInt(clean.slice(2, 4) || '12', 16) / 255;
+        const b = parseInt(clean.slice(4, 6) || '00', 16) / 255;
+        return rgb(r, g, b);
+      };
+
+      if (draft.kind === 'image' && draft.imageDataUrl) {
+        const base64 = draft.imageDataUrl.split(',')[1] ?? '';
+        const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const img = draft.imageMime?.includes('jpeg')
+          ? await doc.embedJpg(raw)
+          : await doc.embedPng(raw);
+        for (const idx of targetIndices) {
+          const p = pages[idx];
+          const { width, height } = p.getSize();
+          const drawW = Math.min(width * 0.85, 160 * draft.scale);
+          const drawH = (img.height / Math.max(1, img.width)) * drawW;
+          p.drawImage(img, {
+            x: width * draft.x - drawW / 2,
+            y: height * (1 - draft.y) - drawH / 2,
+            width: drawW,
+            height: drawH,
+            opacity: draft.opacity,
+            rotate: degrees(-draft.rotation),
+          });
+        }
+      } else {
+        const font = await doc.embedFont(StandardFonts.HelveticaBold);
+        const safeText = (draft.text || 'WATERMARK').replace(/[^\x20-\x7E]/g, '?');
+        const size = Math.max(8, draft.fontSize * draft.scale);
+        const textWidth = font.widthOfTextAtSize(safeText, size);
+        for (const idx of targetIndices) {
+          const p = pages[idx];
+          const { width, height } = p.getSize();
+          p.drawText(safeText, {
+            x: width * draft.x - textWidth / 2,
+            y: height * (1 - draft.y) - size / 3,
+            size,
+            font,
+            color: hexToRgb(draft.color),
+            opacity: draft.opacity,
+            rotate: degrees(-draft.rotation),
+          });
+        }
+      }
+      const nextBytes = await doc.save();
+      watermarkDraft = null;
+      await replaceTabBytes(activeTab.id, nextBytes, { dirty: true });
+      showStatus($t.statusSaved);
+    } catch {
+      showStatus($t.errorSave, true);
+    }
   }
 
   async function handleApplyRedactions() {
@@ -815,7 +991,7 @@
       return;
     }
 
-    if (mod && key === 'k') {
+    if (mod && (key === 'k' || key === 't')) {
       event.preventDefault();
       paletteOpen = !paletteOpen;
       return;
@@ -823,6 +999,31 @@
     if (mod && key === 'b') {
       event.preventDefault();
       sidebarOpen = !sidebarOpen;
+      return;
+    }
+    if (mod && key === 'z') {
+      const targetEl = event.target as HTMLElement | null;
+      const isField =
+        targetEl?.tagName === 'INPUT' ||
+        targetEl?.tagName === 'TEXTAREA' ||
+        targetEl?.isContentEditable;
+      if (!isField && activeTab && !showingHome) {
+        event.preventDefault();
+        if (event.shiftKey) handleRedoAnnotation();
+        else handleUndoAnnotation();
+      }
+      return;
+    }
+    if (mod && key === 'y') {
+      const targetEl = event.target as HTMLElement | null;
+      const isField =
+        targetEl?.tagName === 'INPUT' ||
+        targetEl?.tagName === 'TEXTAREA' ||
+        targetEl?.isContentEditable;
+      if (!isField && activeTab && !showingHome) {
+        event.preventDefault();
+        handleRedoAnnotation();
+      }
       return;
     }
     if (mod && key === 'o') {
@@ -856,6 +1057,19 @@
       target?.tagName === 'TEXTAREA' ||
       target?.tagName === 'SELECT' ||
       target?.isContentEditable;
+
+    if (!isEditing && !mod && !showingHome && activeTab && !bookView) {
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        handleJumpPage(activeTab.currentPage + 1);
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        handleJumpPage(activeTab.currentPage - 1);
+        return;
+      }
+    }
 
     if (!isEditing && event.shiftKey && !mod && key === 'i') {
       event.preventDefault();
@@ -911,8 +1125,27 @@
     {showingHome}
     {theme}
     {readingFilter}
+    {sidebarOpen}
+    {editRibbonOpen}
     {saving}
+    {canUndo}
+    {canRedo}
+    {editFontSize}
+    {editBold}
+    {editColor}
     onGoHome={() => (showingHome = true)}
+    onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+    onToggleEditRibbon={() => (editRibbonOpen = !editRibbonOpen)}
+    onEditFontSizeChange={(s) => (editFontSize = Math.min(72, Math.max(8, s)))}
+    onEditBoldToggle={() => (editBold = !editBold)}
+    onEditColorChange={(c) => (editColor = c)}
+    onUndo={handleUndoAnnotation}
+    onRedo={handleRedoAnnotation}
+    onQuickTool={(tool) => {
+      activeTool = tool;
+      showingHome = false;
+    }}
+    onOpenWatermark={handleOpenInteractiveWatermark}
     onSelectTab={handleSelectTab}
     onCloseTab={handleCloseTab}
     onOpenFiles={handleOpenFiles}
@@ -970,7 +1203,15 @@
       {activeSignatureUrl}
       {sidebarOpen}
       {bookView}
+      {gapless}
+      {editFontSize}
+      {editBold}
+      {editColor}
+      {watermarkDraft}
+      onWatermarkDraftChange={(next) => (watermarkDraft = next)}
+      onCommitWatermark={(draft) => void handleCommitWatermark(draft)}
       onToggleBookView={() => (bookView = !bookView)}
+      onToggleGapless={() => (gapless = !gapless)}
       onToolChange={(tool) => (activeTool = tool)}
       onCloseSearch={() => (searchOpen = false)}
       onCurrentPageChange={handleCurrentPageChange}
@@ -992,6 +1233,7 @@
       onOpenSignature={() => (signatureOpen = true)}
       onApplyRedactions={() => void handleApplyRedactions()}
       onAddAnnotation={handleAddAnnotation}
+      onUpdateAnnotation={handleUpdateAnnotation}
       onUndoAnnotation={handleUndoAnnotation}
       onClearPageAnnotations={handleClearPageAnnotations}
       onDropFiles={handleDropFiles}
@@ -1123,8 +1365,12 @@
   <SettingsModal
     open={settingsOpen}
     {theme}
+    {palette}
+    {gapless}
     onClose={() => (settingsOpen = false)}
     onToggleTheme={handleToggleTheme}
+    onSelectPalette={handleSelectPalette}
+    onToggleGapless={() => (gapless = !gapless)}
     onStartTour={() => void handleStartTourManually()}
     onStatus={showStatus}
   />

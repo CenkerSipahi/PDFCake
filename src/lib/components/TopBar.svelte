@@ -11,9 +11,11 @@
     Menu,
     Minus,
     Moon,
+    PanelLeft,
     PenTool,
     Plus,
     Printer,
+    Redo2,
     Save,
     ScanText,
     Search,
@@ -22,6 +24,8 @@
     Square,
     Copy,
     Sun,
+    Undo2,
+    Wrench,
     X,
     FileArchive,
     ClipboardList,
@@ -41,8 +45,24 @@
     showingHome: boolean;
     theme: ThemeMode;
     readingFilter: ReadingFilter;
+    sidebarOpen?: boolean;
+    editRibbonOpen?: boolean;
     saving?: boolean;
+    canUndo?: boolean;
+    canRedo?: boolean;
+    editFontSize?: number;
+    editBold?: boolean;
+    editColor?: string;
     onGoHome: () => void;
+    onToggleSidebar: () => void;
+    onToggleEditRibbon: () => void;
+    onEditFontSizeChange: (size: number) => void;
+    onEditBoldToggle: () => void;
+    onEditColorChange: (color: string) => void;
+    onUndo: () => void;
+    onRedo: () => void;
+    onQuickTool: (tool: 'text' | 'draw' | 'highlight' | 'note' | 'redact') => void;
+    onOpenWatermark: () => void;
     onSelectTab: (id: string) => void;
     onCloseTab: (id: string) => void;
     onOpenFiles: () => void;
@@ -75,8 +95,24 @@
     showingHome,
     theme,
     readingFilter,
+    sidebarOpen = true,
+    editRibbonOpen = false,
     saving = false,
+    canUndo = false,
+    canRedo = false,
+    editFontSize = 14,
+    editBold = false,
+    editColor = '#BA1200',
     onGoHome,
+    onToggleSidebar,
+    onToggleEditRibbon,
+    onEditFontSizeChange,
+    onEditBoldToggle,
+    onEditColorChange,
+    onUndo,
+    onRedo,
+    onQuickTool,
+    onOpenWatermark,
     onSelectTab,
     onCloseTab,
     onOpenFiles,
@@ -416,22 +452,39 @@
     </div>
   </div>
 
-  <!-- Row 2: Acrobat-style Action Ribbon -->
+  <!-- Row 2: Action Ribbon — HIDDEN on Home Screen, visible ONLY when a PDF is open! -->
+  {#if !showingHome && activeTab}
   <div class="flex h-[38px] items-center justify-between gap-2 bg-surface px-2.5">
     <nav data-tour="ribbon-tools" class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" aria-label="PDF tools">
+      <!-- Ctrl+B Sidebar Toggle moved to the LEFT! -->
+      <button
+        type="button"
+        onclick={onToggleSidebar}
+        class={[
+          'mr-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border transition-colors',
+          sidebarOpen ? 'border-accent bg-accent-soft text-accent' : 'border-line text-ink-muted hover:bg-subtle hover:text-ink',
+        ].join(' ')}
+        title={`${$t.toggleSidebar} (Ctrl+B)`}
+        aria-label={$t.toggleSidebar}
+      >
+        <PanelLeft size={14} strokeWidth={1.8} />
+      </button>
+
       <button
         type="button"
         onclick={() => onOpenTools('merge')}
-        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink transition-colors hover:bg-subtle"
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[2px] px-2.5 text-xs font-medium text-ink transition-colors hover:bg-subtle"
       >
         <Layers size={13} strokeWidth={1.8} class="text-accent" />
         <span>{$t.allTools}</span>
       </button>
       <button
         type="button"
-        onclick={onOpenEditStudio}
-        disabled={!activeTab}
-        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
+        onclick={onToggleEditRibbon}
+        class={[
+          'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[2px] px-2.5 text-xs font-medium transition-colors',
+          editRibbonOpen ? 'bg-accent-solid text-accent-ink' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+        ].join(' ')}
       >
         <FileEdit size={13} strokeWidth={1.8} />
         <span>{$t.ribbonEdit}</span>
@@ -500,15 +553,28 @@
     </nav>
 
     <div class="flex shrink-0 items-center gap-1.5">
+      <!-- Separated: Find Text (Ctrl+F) AND Find Tools (Ctrl+T) -->
+      <button
+        type="button"
+        onclick={onOpenSearch}
+        class="inline-flex h-7 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-2.5 text-xs text-ink-muted transition-colors hover:border-ink-muted/50 hover:text-ink"
+        title={`${$t.shortcutSearch} (Ctrl+F)`}
+        aria-label={$t.shortcutSearch}
+      >
+        <Search size={12} strokeWidth={2} />
+        <span class="hidden lg:inline">Ctrl+F</span>
+      </button>
+
       <button
         type="button"
         data-tour="command-palette"
-        onclick={() => (activeTab ? onOpenSearch() : onOpenPalette())}
-        class="hidden h-7 items-center gap-2 rounded-[2px] border border-line bg-canvas px-3 text-xs text-ink-muted transition-colors hover:border-ink-muted/50 hover:text-ink md:inline-flex"
-        title={`${$t.findTextOrTools} (Ctrl+K / Ctrl+F)`}
+        onclick={onOpenPalette}
+        class="inline-flex h-7 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-2.5 text-xs text-ink-muted transition-colors hover:border-ink-muted/50 hover:text-ink"
+        title={`${$t.findTools} (Ctrl+T)`}
+        aria-label={$t.findTools}
       >
-        <span>{$t.findTextOrTools}</span>
-        <Search size={12} strokeWidth={2} />
+        <Wrench size={12} strokeWidth={2} />
+        <span class="hidden lg:inline">{$t.findTools}</span>
       </button>
 
       <button
@@ -567,4 +633,48 @@
       {/if}
     </div>
   </div>
+
+  <!-- Word-style Edit Sub-Ribbon -->
+  {#if editRibbonOpen}
+    <div class="flex h-[38px] items-center gap-2 overflow-x-auto border-t border-line bg-subtle px-3 text-xs">
+      <button type="button" disabled={!canUndo} onclick={onUndo} class="inline-flex h-7 items-center gap-1 rounded-[2px] border border-line bg-surface px-2 text-ink hover:bg-canvas disabled:opacity-35" title="Ctrl+Z">
+        <Undo2 size={12} /> <span>{$t.undoBtn}</span>
+      </button>
+      <button type="button" disabled={!canRedo} onclick={onRedo} class="inline-flex h-7 items-center gap-1 rounded-[2px] border border-line bg-surface px-2 text-ink hover:bg-canvas disabled:opacity-35" title="Ctrl+Y">
+        <Redo2 size={12} /> <span>{$t.redoBtn}</span>
+      </button>
+      <div class="h-4 w-px bg-line"></div>
+      <label class="flex items-center gap-1 text-ink-muted">
+        <span>Pt</span>
+        <input
+          type="number"
+          min="8"
+          max="72"
+          value={editFontSize}
+          onchange={(e) => onEditFontSizeChange(Number((e.currentTarget as HTMLInputElement).value) || 14)}
+          class="h-6 w-12 rounded-[2px] border border-line bg-surface px-1 text-center text-ink"
+        />
+      </label>
+      <button
+        type="button"
+        onclick={onEditBoldToggle}
+        class={['inline-flex h-6 w-6 items-center justify-center rounded-[2px] border font-bold', editBold ? 'border-accent bg-accent-solid text-accent-ink' : 'border-line bg-surface text-ink'].join(' ')}
+      >
+        B
+      </button>
+      <input
+        type="color"
+        value={editColor}
+        oninput={(e) => onEditColorChange((e.currentTarget as HTMLInputElement).value)}
+        class="h-6 w-7 cursor-pointer rounded-[2px] border border-line bg-surface p-0.5"
+        aria-label={$t.colorLabel}
+      />
+      <div class="h-4 w-px bg-line"></div>
+      <button type="button" onclick={() => onQuickTool('text')} class="h-7 rounded-[2px] border border-line bg-surface px-2.5 text-ink hover:bg-canvas">+ Text</button>
+      <button type="button" onclick={() => onQuickTool('note')} class="h-7 rounded-[2px] border border-line bg-surface px-2.5 text-ink hover:bg-canvas">+ Note</button>
+      <button type="button" onclick={onOpenWatermark} class="h-7 rounded-[2px] border border-accent bg-accent-soft px-2.5 font-medium text-ink hover:bg-surface">{$t.editWatermark}</button>
+      <button type="button" onclick={onOpenEditStudio} class="h-7 rounded-[2px] border border-line bg-surface px-2.5 text-ink hover:bg-canvas">Header / Image</button>
+    </div>
+  {/if}
+  {/if}
 </header>
