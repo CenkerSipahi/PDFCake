@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D95D39.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.3.0-1F242D.svg" alt="Version 0.3.0" />
+  <img src="https://img.shields.io/badge/Version-0.3.1-1F242D.svg" alt="Version 0.3.1" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>

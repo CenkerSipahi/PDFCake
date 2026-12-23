@@ -429,3 +429,13 @@ export async function saveTextFile(content: string, suggestedName: string): Prom
   downloadBlob(suggestedName, new Blob([bytes], { type: 'text/plain;charset=utf-8' }));
   return suggestedName;
 }
+
+export async function getStartupFiles(): Promise<string[]> {
+  if (!isTauri()) return [];
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<string[]>('get_startup_files');
+  } catch {
+    return [];
+  }
+}

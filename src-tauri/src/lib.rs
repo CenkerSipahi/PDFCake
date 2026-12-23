@@ -16,6 +16,7 @@ pub fn run() {
             pdf_ops::decrypt_pdf,
             pdf_ops::run_ocr_local,
             pdf_ops::check_for_updates,
+            pdf_ops::get_startup_files,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PDFCake");

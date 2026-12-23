@@ -253,8 +253,9 @@
     const rotations = tab.rotationByPage;
     const targetSet = new Set<number>();
 
+    const radius = bookView ? 2 : 1;
     for (const p of visiblePages) {
-      for (let d = -1; d <= 1; d++) {
+      for (let d = -radius; d <= radius; d++) {
         const candidate = p + d;
         if (candidate >= 1 && candidate <= tab.pageCount) {
           targetSet.add(candidate);
@@ -377,7 +378,7 @@
         }
       },
       {
-        root: scrollEl,
+        root: scrollEl ?? undefined,
         rootMargin: '120px 0px',
         threshold: [0, 0.25, 0.6],
       },
@@ -1017,11 +1018,12 @@
     {/if}
 
     <!-- Virtualized scrollable page canvas -->
-    <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-auto px-6 py-6">
+    <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-auto px-16 py-6">
       <div
         class={bookView
-          ? 'mx-auto grid max-w-fit grid-cols-1 items-start justify-items-center gap-6 lg:grid-cols-2'
-          : 'mx-auto flex flex-col items-center gap-6'}
+          ? 'mx-auto grid w-max min-w-full items-start justify-center gap-6'
+          : 'mx-auto flex w-max min-w-full flex-col items-center gap-6'}
+        style={bookView ? 'grid-template-columns: repeat(2, max-content);' : undefined}
       >
         {#each pages as pageNum (pageNum)}
           {@const rot = activeTab.rotationByPage[pageNum] ?? 0}
@@ -1033,11 +1035,11 @@
             class="relative shrink-0 overflow-hidden rounded-[2px] bg-white shadow-page dark:shadow-page-dark"
             class:ring-2={hasSearchHit}
             class:ring-accent={hasSearchHit}
-            style={`width: ${est.width}px; min-height: ${est.height}px;`}
+            style={`width: ${est.width}px; height: ${est.height}px;`}
           >
             <canvas
               use:registerCanvas={pageNum}
-              class={`block h-auto w-full bg-white ${filterClass}`}
+              class={`block h-full w-full bg-white ${filterClass}`}
             ></canvas>
 
             <!-- Annotation overlay -->

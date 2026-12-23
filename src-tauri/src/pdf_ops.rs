@@ -982,6 +982,17 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
     })
 }
 
+#[tauri::command]
+pub fn get_startup_files() -> Vec<String> {
+    std::env::args()
+        .skip(1)
+        .filter(|arg| {
+            let p = Path::new(arg);
+            has_pdf_extension(p) && p.is_file()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

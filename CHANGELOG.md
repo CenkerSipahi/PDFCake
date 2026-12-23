@@ -17,6 +17,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.1] — Thumbnail Reliability, Zoom Overlap Fix, Native Print & Desktop Polish
+
+### Fixed
+
+- **Blank Sidebar Thumbnails (`Sidebar.svelte`):** Replaced fragile `IntersectionObserver` action root-binding with a reactive mounted-root observer, `min-h-[140px]` thumbnail cards, `${docKey}:${pageNum}` keying, eager initial rendering (`1..8`), `onscroll` fallback, and per-page `RenderTask` cancellation so every thumbnail renders reliably.
+- **Zoom Page Overlap (`PdfViewport.svelte` & `viewerEngine.ts`):** Switched page containers to `w-max min-w-full`, explicit `grid-template-columns: repeat(2, max-content)` in book spread mode, exact container `height` matching scaled page dimensions, `px-16` rail clearance, wider `±2` book-mode buffer, and removed conflicting inline `canvas.style.width/height` overrides so pages never overlap at any zoom level (`40%–300%`).
+- **Native PDF Printing (`src/app.css` & `printPdfDocument`):** Clicking Print (`Ctrl+P`) now renders **only** the actual PDF pages into a dedicated `#pdfcake-print-root` container while hiding `#app` via `@media print`, eliminating menus/toolbars/UI chrome from print output.
+
+### Added
+
+- **Native Desktop UX Polish (`App.svelte`, `pdf_ops.rs`):** Disabled browser right-click context menu outside text inputs, blocked `F5`/`Ctrl+R` reloads, intercepted `Ctrl++`/`Ctrl+-`/`Ctrl+0` for PDF zoom (instead of scaling WebView2 chrome), added global drop navigation guard, and added `get_startup_files()` so OS "Open With" `.pdf` arguments auto-open on launch.
+
+---
+
 ## [0.3.0] — Edit Studio, PDF Diff, Book Spread, Batch Studio, Conversion Hub, X.509 Signing & Update Checker
 
 ### Added

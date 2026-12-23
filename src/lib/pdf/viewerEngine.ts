@@ -46,8 +46,6 @@ export async function renderPageToCanvas(
 
   canvas.width = Math.max(1, Math.floor(renderViewport.width));
   canvas.height = Math.max(1, Math.floor(renderViewport.height));
-  canvas.style.width = `${Math.floor(cssViewport.width)}px`;
-  canvas.style.height = `${Math.floor(cssViewport.height)}px`;
 
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
@@ -318,4 +316,57 @@ export async function extractAllPagesText(doc: LoadedPdfDocument): Promise<strin
     pagesText.push(lines.join('\n'));
   }
   return pagesText;
+}
+
+/**
+ * Renders every PDF page into a dedicated #pdfcake-print-root container outside #app,
+ * invokes window.print(), and cleans up blob URLs afterwards so ONLY PDF pages print.
+ */
+export async function printPdfDocument(
+  doc: LoadedPdfDocument,
+  rotations: Record<number, number> = {},
+): Promise<void> {
+  const existing = document.getElementById('pdfcake-print-root');
+  if (existing) existing.remove();
+
+  const root = document.createElement('div');
+  root.id = 'pdfcake-print-root';
+  const urls: string[] = [];
+
+  for (let p = 1; p <= doc.numPages; p++) {
+    const blob = await exportPageToImageBlob(doc, p, 'png', 2, rotations[p] ?? 0);
+    const url = URL.createObjectURL(blob);
+    urls.push(url);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pdfcake-print-page';
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = `Page ${p}`;
+    wrap.appendChild(img);
+    root.appendChild(wrap);
+  }
+
+  document.body.appendChild(root);
+
+  const imgs = Array.from(root.querySelectorAll('img'));
+  await Promise.all(
+    imgs.map((img) =>
+      img.complete
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            img.addEventListener('load', () => resolve(), { once: true });
+            img.addEventListener('error', () => resolve(), { once: true });
+          }),
+    ),
+  );
+
+  const cleanup = () => {
+    root.remove();
+    for (const u of urls) URL.revokeObjectURL(u);
+  };
+
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(cleanup, 120_000);
+  window.print();
 }

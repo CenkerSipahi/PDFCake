@@ -39,6 +39,7 @@
   let dragFromPage = $state<number | null>(null);
   let dragOverPage = $state<number | null>(null);
   let scrollEl = $state<HTMLDivElement | null>(null);
+  let visibleThumbPages = $state<number[]>([]);
 
   // Strict 16 MB LRU budget for sidebar thumbnail canvases
   const THUMB_BUDGET_BYTES = 16 * 1024 * 1024;
@@ -48,70 +49,143 @@
       releaseCanvasMemory(canvas);
     },
   );
+  const thumbCanvases = new Map<number, HTMLCanvasElement>();
+  const thumbCards = new Map<number, HTMLElement>();
+  const thumbRenderedSig = new Map<number, string>();
+  const thumbTasks = new Map<number, { cancel: () => void }>();
+  const thumbGen = new Map<number, number>();
 
   const pages = $derived(Array.from({ length: pageCount }, (_, i) => i + 1));
 
-  // Clear cache when switching documents
+  function cancelAllThumbTasks() {
+    for (const task of thumbTasks.values()) {
+      try { task.cancel(); } catch { /* ignore */ }
+    }
+    thumbTasks.clear();
+  }
+
+  function registerThumbCanvas(node: HTMLCanvasElement, pageNum: number) {
+    thumbCanvases.set(pageNum, node);
+    return {
+      destroy() {
+        const task = thumbTasks.get(pageNum);
+        if (task) {
+          try { task.cancel(); } catch { /* ignore */ }
+          thumbTasks.delete(pageNum);
+        }
+        releaseCanvasMemory(node);
+        thumbCanvases.delete(pageNum);
+        thumbRenderedSig.delete(pageNum);
+      },
+    };
+  }
+
+  function registerThumbCard(node: HTMLElement, pageNum: number) {
+    thumbCards.set(pageNum, node);
+    return {
+      destroy() {
+        thumbCards.delete(pageNum);
+      },
+    };
+  }
+
+  function computeVisibleThumbs() {
+    if (!scrollEl || pageCount === 0) return;
+    const containerRect = scrollEl.getBoundingClientRect();
+    const margin = 400;
+    const next: number[] = [];
+    for (const [pageNum, el] of thumbCards.entries()) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom >= containerRect.top - margin && r.top <= containerRect.bottom + margin) {
+        next.push(pageNum);
+      }
+    }
+    if (next.length > 0) {
+      visibleThumbPages = next.sort((a, b) => a - b);
+    }
+  }
+
+  // Clear caches and eagerly queue initial pages when switching documents
   $effect(() => {
     void docKey;
+    const count = pageCount;
+    cancelAllThumbTasks();
+    thumbCache.clear();
+    thumbRenderedSig.clear();
+    const eagerCount = Math.min(count, 8);
+    visibleThumbPages = Array.from({ length: eagerCount }, (_, i) => i + 1);
     return () => {
+      cancelAllThumbTasks();
       thumbCache.clear();
     };
   });
 
-  function thumbnailObserverAction(node: HTMLCanvasElement, pageNum: number) {
-    let cancelled = false;
-    let activeDoc = pdfDoc;
-    let activeRotation = rotationByPage[pageNum] ?? 0;
-
-    async function paint() {
-      if (!activeDoc || cancelled) return;
-      const cacheKey = `${docKey}:thumb:${pageNum}:${activeRotation}`;
-      if (thumbCache.has(cacheKey) && node.width > 0) {
-        thumbCache.get(cacheKey);
-        return;
-      }
-      try {
-        const result = await renderPageToCanvas(activeDoc, pageNum, node, 0.24, activeRotation);
-        if (!cancelled) {
-          thumbCache.set(cacheKey, node, result.byteEstimate);
-        }
-      } catch {
-        // Ignore cancelled renders on rapid page churn
-      }
-    }
-
+  // Attach IntersectionObserver cleanly once scrollEl is mounted
+  $effect(() => {
+    const root = scrollEl;
+    if (!root || activePane !== 'thumbnails' || !pdfDoc) return;
     const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            void paint();
-          }
-        }
+      () => {
+        computeVisibleThumbs();
       },
-      {
-        root: scrollEl,
-        rootMargin: '200px 0px',
-      },
+      { root, rootMargin: '400px 0px' },
     );
-    observer.observe(node);
+    for (const el of thumbCards.values()) {
+      observer.observe(el);
+    }
+    computeVisibleThumbs();
+    return () => observer.disconnect();
+  });
 
-    return {
-      update(nextPageNum: number) {
-        const nextRotation = rotationByPage[nextPageNum] ?? 0;
-        if (nextPageNum !== pageNum || nextRotation !== activeRotation || activeDoc !== pdfDoc) {
-          pageNum = nextPageNum;
-          activeRotation = nextRotation;
-          activeDoc = pdfDoc;
-          void paint();
+  // Paint all visible/eager thumbnails reliably
+  $effect(() => {
+    const doc = pdfDoc;
+    const pane = activePane;
+    const key = docKey;
+    const targets = [...visibleThumbPages];
+    const rots = rotationByPage;
+    if (!doc || pane !== 'thumbnails' || !open) return;
+
+    for (const pageNum of targets) {
+      const node = thumbCanvases.get(pageNum);
+      if (!node) continue;
+      const rot = rots[pageNum] ?? 0;
+      const cacheKey = `${key}:thumb:${pageNum}:${rot}`;
+      const sig = `${key}:${rot}`;
+      if (thumbRenderedSig.get(pageNum) === sig && node.width > 0) {
+        thumbCache.get(cacheKey);
+        continue;
+      }
+
+      const prev = thumbTasks.get(pageNum);
+      if (prev) {
+        try { prev.cancel(); } catch { /* ignore */ }
+        thumbTasks.delete(pageNum);
+      }
+
+      const gen = (thumbGen.get(pageNum) ?? 0) + 1;
+      thumbGen.set(pageNum, gen);
+
+      void renderPageToCanvas(doc, pageNum, node, 0.24, rot, (task) => {
+        if (thumbGen.get(pageNum) !== gen) {
+          try { task.cancel(); } catch { /* ignore */ }
+          return;
         }
-      },
-      destroy() {
-        cancelled = true;
-        observer.disconnect();
-      },
-    };
-  }
+        thumbTasks.set(pageNum, task);
+      })
+        .then((result) => {
+          if (thumbGen.get(pageNum) !== gen) return;
+          thumbTasks.delete(pageNum);
+          thumbRenderedSig.set(pageNum, sig);
+          thumbCache.set(cacheKey, node, result.byteEstimate);
+        })
+        .catch(() => {
+          if (thumbGen.get(pageNum) === gen) {
+            thumbTasks.delete(pageNum);
+          }
+        });
+    }
+  });
 
   function handleDragStart(pageNum: number, event: DragEvent) {
     dragFromPage = pageNum;
@@ -170,10 +244,10 @@
       <button
         type="button"
         onclick={() => (activePane = 'thumbnails')}
-        class="flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors"
-        class:bg-subtle={activePane === 'thumbnails'}
-        class:text-ink={activePane === 'thumbnails'}
-        class:text-ink-muted={activePane !== 'thumbnails'}
+        class={[
+          'flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors',
+          activePane === 'thumbnails' ? 'bg-subtle text-ink' : 'text-ink-muted',
+        ].join(' ')}
       >
         <FileText size={13} strokeWidth={1.75} />
         {$t.thumbnails}
@@ -181,17 +255,21 @@
       <button
         type="button"
         onclick={() => (activePane = 'outline')}
-        class="flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors"
-        class:bg-subtle={activePane === 'outline'}
-        class:text-ink={activePane === 'outline'}
-        class:text-ink-muted={activePane !== 'outline'}
+        class={[
+          'flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors',
+          activePane === 'outline' ? 'bg-subtle text-ink' : 'text-ink-muted',
+        ].join(' ')}
       >
         <BookOpen size={13} strokeWidth={1.75} />
         {$t.outline}
       </button>
     </div>
 
-    <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto p-3">
+    <div
+      bind:this={scrollEl}
+      onscroll={computeVisibleThumbs}
+      class="min-h-0 flex-1 overflow-y-auto p-3"
+    >
       {#if !pdfDoc}
         <p class="py-8 text-center text-xs text-ink-muted">
           {$t.dropHere}
@@ -201,51 +279,43 @@
           {$t.reorderHint}
         </p>
         <div class="flex flex-col gap-3">
-          {#each pages as pageNum (pageNum)}
+          {#each pages as pageNum (`${docKey}:${pageNum}`)}
             {@const isCurrent = pageNum === currentPage}
             {@const isDragOver = dragOverPage === pageNum}
             <div
+              use:registerThumbCard={pageNum}
               role="listitem"
               draggable="true"
               ondragstart={(e) => handleDragStart(pageNum, e)}
               ondragover={(e) => handleDragOver(pageNum, e)}
               ondrop={(e) => handleDrop(pageNum, e)}
               ondragend={handleDragEnd}
-              class="group relative flex flex-col items-center rounded-md border p-2 transition-colors"
-              class:border-accent={isCurrent || isDragOver}
-              class:bg-accent-soft={isDragOver}
-              class:border-line={!isCurrent && !isDragOver}
-              class:bg-canvas={isCurrent && !isDragOver}
-              class:hover:border-ink-muted={!isCurrent && !isDragOver}
+              class={[
+                'group relative flex flex-col items-center rounded-md border p-2 transition-colors',
+                isCurrent || isDragOver ? 'border-accent' : 'border-line hover:border-ink-muted',
+                isDragOver ? 'bg-accent-soft' : isCurrent ? 'bg-canvas' : '',
+              ].join(' ')}
             >
               <button
                 type="button"
                 onclick={() => onJumpPage(pageNum)}
-                class="flex w-full justify-center overflow-hidden rounded bg-white shadow-sm focus:outline-none"
+                class="flex min-h-[140px] w-full items-center justify-center overflow-hidden rounded bg-white shadow-sm focus:outline-none"
                 aria-label={`${$t.pageLabel} ${pageNum}`}
                 aria-current={isCurrent ? 'page' : undefined}
               >
                 <canvas
-                  use:thumbnailObserverAction={pageNum}
+                  use:registerThumbCanvas={pageNum}
                   class="block max-h-[190px] w-auto max-w-full bg-white"
                 ></canvas>
               </button>
 
               <!-- Quick action bar on hover -->
-              <div
-                class="mt-1.5 flex w-full items-center justify-between gap-1 text-[11px]"
-              >
-                <span
-                  class="tabular-nums font-medium"
-                  class:text-accent={isCurrent}
-                  class:text-ink-muted={!isCurrent}
-                >
+              <div class="mt-1.5 flex w-full items-center justify-between gap-1 text-[11px]">
+                <span class={['tabular-nums font-medium', isCurrent ? 'text-accent' : 'text-ink-muted'].join(' ')}>
                   {pageNum}
                 </span>
 
-                <div
-                  class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-                >
+                <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                   <button
                     type="button"
                     onclick={() => onRotatePage(pageNum)}

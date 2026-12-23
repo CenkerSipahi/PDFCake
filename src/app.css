@@ -87,3 +87,54 @@ body,
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Native PDF printing: hide app chrome & render ONLY dedicated print pages */
+#pdfcake-print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  #app {
+    display: none !important;
+  }
+
+  #pdfcake-print-root {
+    display: block !important;
+    width: 100%;
+    background: #ffffff !important;
+  }
+
+  .pdfcake-print-page {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .pdfcake-print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .pdfcake-print-page img {
+    display: block;
+    max-width: 100%;
+    max-height: 100vh;
+    width: auto;
+    height: auto;
+  }
+}

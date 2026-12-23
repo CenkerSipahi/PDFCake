@@ -17,6 +17,7 @@
   import { t, toggleLanguage } from './lib/i18n';
   import {
     applyAnnotations,
+    getStartupFiles,
     isTauri,
     openPdfFiles,
     savePdfBytes,
@@ -28,6 +29,7 @@
     extractOutline,
     getPageDimensions,
     loadPdfDocument,
+    printPdfDocument,
     renderPageWithRedactionsPngBytes,
     type LoadedPdfDocument,
   } from './lib/pdf/viewerEngine';
@@ -70,6 +72,17 @@
 
   let recentFiles = $state<RecentFileEntry[]>(loadRecentFiles());
   const sessionPaths = loadSessionPaths();
+  let startupChecked = false;
+
+  $effect(() => {
+    if (startupChecked || !isTauri()) return;
+    startupChecked = true;
+    void getStartupFiles().then(async (paths) => {
+      for (const p of paths) {
+        await openDiskPath(p);
+      }
+    });
+  });
 
   let paletteOpen = $state(false);
   let searchOpen = $state(false);
@@ -556,9 +569,26 @@
     }
   }
 
-  function handlePrint() {
-    if (!activeTab) return;
-    window.print();
+  async function handlePrint() {
+    if (!activeTab || !activeDoc) return;
+    paletteOpen = false;
+    toolsOpen = false;
+    metadataOpen = false;
+    formsOpen = false;
+    signatureOpen = false;
+    protectOpen = false;
+    editStudioOpen = false;
+    compareOpen = false;
+    batchOpen = false;
+    convertOpen = false;
+    certSignOpen = false;
+    updateOpen = false;
+    showStatus($t.loading);
+    try {
+      await printPdfDocument(activeDoc, activeTab.rotationByPage);
+    } catch {
+      showStatus($t.errorSave, true);
+    }
   }
 
   function openTools(tab: ToolsTab = 'merge') {
@@ -667,6 +697,35 @@
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
 
+    // Native desktop guards: block WebView reload (F5 / Ctrl+R)
+    if (event.key === 'F5' || (mod && key === 'r')) {
+      event.preventDefault();
+      return;
+    }
+
+    // Intercept Ctrl+Plus / Ctrl+Minus / Ctrl+0 for PDF zoom (not WebView UI scale)
+    if (mod && (event.key === '+' || event.key === '=')) {
+      if (activeTab) {
+        event.preventDefault();
+        handleZoomChange(Number(Math.min(3, activeTab.zoom + 0.15).toFixed(2)));
+      }
+      return;
+    }
+    if (mod && event.key === '-') {
+      if (activeTab) {
+        event.preventDefault();
+        handleZoomChange(Number(Math.max(0.4, activeTab.zoom - 0.15).toFixed(2)));
+      }
+      return;
+    }
+    if (mod && event.key === '0') {
+      if (activeTab) {
+        event.preventDefault();
+        handleZoomChange(1);
+      }
+      return;
+    }
+
     if (mod && key === 'k') {
       event.preventDefault();
       paletteOpen = !paletteOpen;
@@ -734,7 +793,26 @@
   }
 </script>
 
-<svelte:window onkeydown={handleGlobalKeydown} />
+<svelte:window
+  onkeydown={handleGlobalKeydown}
+  oncontextmenu={(e) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.tagName === 'INPUT' ||
+      target?.tagName === 'TEXTAREA' ||
+      target?.isContentEditable
+    ) {
+      return;
+    }
+    e.preventDefault();
+  }}
+  ondragover={(e) => {
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+  }}
+  ondrop={(e) => {
+    e.preventDefault();
+  }}
+/>
 
 <div class="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink">
   <TopBar
