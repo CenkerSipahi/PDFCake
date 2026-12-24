@@ -52,7 +52,7 @@
     </td>
     <td>
       <strong>"UHHH WHY THE NAME IS PDFCAKE? IT DOESN'T MAKE SENSE UHHH"</strong><br /><br />
-      Picture the <strong>whole cake</strong> as your computer's RAM. Bloated PDF apps try to swallow the entire thing — <strong>PDFCake</strong> only takes a tiny slice, <em>hence the logo is a piece of cake :)</em>
+      Picture the <strong>whole cake</strong> as your personal info and computer's RAM. Bloated PDF apps try to swallow the entire thing — <strong>PDFCake</strong> only takes a tiny slice, <em>hence the logo is a piece of cake :)</em>
     </td>
   </tr>
 </table>
