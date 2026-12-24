@@ -537,13 +537,20 @@
       throw err;
     }
 
-    // Landscape auto-fit: ensure landscape pages fit cleanly on screen instead of zooming in
+    // Landscape auto-fit: initial estimate before viewport mounts
     let initialZoom = 1;
+    let firstPageDims: { width: number; height: number } | null = null;
     try {
       const dims = await getPageDimensions(doc, 1);
+      firstPageDims = dims;
       if (dims.width > dims.height) {
-        const availW = viewportRef?.getContainerWidth() ?? Math.max(540, window.innerWidth - 360);
-        initialZoom = Number(Math.min(1, Math.max(0.45, availW / Math.max(1, dims.width))).toFixed(2));
+        const avail = viewportRef?.getContainerSize() ?? {
+          width: Math.max(480, window.innerWidth - 360),
+          height: Math.max(360, window.innerHeight - 140),
+        };
+        initialZoom = Number(
+          Math.min(1, Math.max(0.15, Math.min(avail.width / Math.max(1, dims.width), avail.height / Math.max(1, dims.height)))).toFixed(2),
+        );
       }
     } catch {
       initialZoom = 1;
@@ -570,6 +577,37 @@
     showingHome = false;
     activeDoc = doc;
     activeOutline = await extractOutline(doc);
+
+    // Re-measure true viewport size after mount so landscape/wide PDFs fit cleanly without left-edge crop
+    if (firstPageDims) {
+      const measuredDims = firstPageDims;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (activeTabId !== id || !viewportRef) return;
+          const avail = viewportRef.getContainerSize();
+          const isLandscape = measuredDims.width > measuredDims.height;
+          if (isLandscape || measuredDims.width > avail.width) {
+            const fitZoom = Number(
+              Math.min(
+                1,
+                Math.max(
+                  0.15,
+                  Math.min(
+                    avail.width / Math.max(1, measuredDims.width),
+                    isLandscape ? avail.height / Math.max(1, measuredDims.height) : 1,
+                  ),
+                ),
+              ).toFixed(2),
+            );
+            tabs = tabs.map((item) =>
+              item.id === id && item.zoom !== fitZoom ? { ...item, zoom: fitZoom } : item,
+            );
+            viewportRef.resetScrollOrigin();
+          }
+        });
+      });
+    }
+
     const thumbnailDataUrl = await renderFirstPageThumbnailDataUrl(doc);
     recentFiles = recordRecentFile({ name, filePath, pageCount: doc.numPages, thumbnailDataUrl });
     persistSession();
@@ -660,6 +698,7 @@
   }
 
   async function handleSelectTab(id: string) {
+    viewportRef?.saveScrollPosition(activeTabId ?? undefined);
     showingHome = false;
     if (id === activeTabId) return;
     activeTabId = id;
@@ -720,19 +759,26 @@
 
   function handleZoomChange(zoom: number) {
     if (!activeTab) return;
-    const clamped = Math.min(3, Math.max(0.4, zoom));
+    const anchorPage = activeTab.currentPage;
+    const clamped = Math.min(3, Math.max(0.15, zoom));
     tabs = tabs.map((item) => (item.id === activeTab.id ? { ...item, zoom: clamped } : item));
+    viewportRef?.anchorToPageAfterZoom(anchorPage);
   }
 
   async function handleFitWidth() {
     if (!activeTab || !activeDoc) return;
+    const anchorPage = activeTab.currentPage;
     const dims = await getPageDimensions(
       activeDoc,
-      activeTab.currentPage,
-      activeTab.rotationByPage[activeTab.currentPage] ?? 0,
+      anchorPage,
+      activeTab.rotationByPage[anchorPage] ?? 0,
     );
-    const available = viewportRef?.getContainerWidth() ?? 760;
-    const fit = Math.min(2.5, Math.max(0.5, available / Math.max(1, dims.width)));
+    const avail = viewportRef?.getContainerSize() ?? { width: 760, height: 640 };
+    const isLandscape = dims.width > dims.height;
+    const rawFit = isLandscape
+      ? Math.min(avail.width / Math.max(1, dims.width), avail.height / Math.max(1, dims.height))
+      : avail.width / Math.max(1, dims.width);
+    const fit = Math.min(2.5, Math.max(0.15, rawFit));
     handleZoomChange(Number(fit.toFixed(2)));
   }
 
@@ -1039,8 +1085,8 @@
     }
   }
 
-  async function handleSave(saveAs = false) {
-    if (!activeTab || saving) return;
+  async function handleSave(saveAs = false): Promise<boolean> {
+    if (!activeTab || saving) return false;
     saving = true;
     try {
       const outputBytes =
@@ -1059,9 +1105,12 @@
           filePath: activeTab.filePath ? savedPath : undefined,
         });
         showStatus($t.statusSaved);
+        return true;
       }
+      return false;
     } catch {
       showStatus($t.errorSave, true);
+      return false;
     } finally {
       saving = false;
     }
@@ -1236,7 +1285,7 @@
     if (mod && event.key === '-') {
       if (activeTab) {
         event.preventDefault();
-        handleZoomChange(Number(Math.max(0.4, activeTab.zoom - 0.15).toFixed(2)));
+        handleZoomChange(Number(Math.max(0.15, activeTab.zoom - 0.15).toFixed(2)));
       }
       return;
     }
@@ -1315,16 +1364,38 @@
       target?.tagName === 'SELECT' ||
       target?.isContentEditable;
 
-    if (!isEditing && !mod && !showingHome && activeTab && !bookView) {
-      if (event.key === 'ArrowRight') {
+    if (!isEditing && !mod && !showingHome && activeTab) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        viewportRef?.scrollByDelta(110);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        viewportRef?.scrollByDelta(-110);
+        return;
+      }
+      if (event.key === 'PageDown') {
         event.preventDefault();
         handleJumpPage(activeTab.currentPage + 1);
         return;
       }
-      if (event.key === 'ArrowLeft') {
+      if (event.key === 'PageUp') {
         event.preventDefault();
         handleJumpPage(activeTab.currentPage - 1);
         return;
+      }
+      if (!bookView) {
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          handleJumpPage(activeTab.currentPage + 1);
+          return;
+        }
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          handleJumpPage(activeTab.currentPage - 1);
+          return;
+        }
       }
     }
 
@@ -1398,7 +1469,10 @@
     {editFontSize}
     {editBold}
     {editColor}
-    onGoHome={() => (showingHome = true)}
+    onGoHome={() => {
+      viewportRef?.saveScrollPosition(activeTabId ?? undefined);
+      showingHome = true;
+    }}
     onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
     onToggleEditRibbon={() => (editRibbonOpen = !editRibbonOpen)}
     onToggleOrganizeMode={handleToggleOrganizeMode}

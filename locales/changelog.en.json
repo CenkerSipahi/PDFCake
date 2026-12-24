@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.5.6",
+    "date": "2026-12-24",
+    "sections": {
+      "fixed": [
+        "Landscape PDFs now re-measure the true viewport size after opening and lower minimum zoom to 15% so wide pages fit completely without cropping the left side.",
+        "Left preview thumbnails now automatically scroll to stay aligned with the active page.",
+        "Arrow keys and PageUp/PageDown now scroll strictly inside the PDF viewport — the top titlebar can never be pushed off-screen.",
+        "Switching between open PDF tabs or returning from Home now restores your exact previous scroll position.",
+        "Fit to Width and zoom changes now stay anchored on the page you are currently reading instead of jumping to an unrelated page.",
+        "Fixed Organize Pages drag-and-drop feedback loop, gap detection, and Save permission errors on opened/restricted PDFs."
+      ]
+    }
+  },
+  {
     "version": "0.5.5",
     "date": "2026-12-24",
     "sections": {

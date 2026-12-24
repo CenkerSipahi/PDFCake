@@ -17,6 +17,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.6] - 2026-12-24
+
+### Fixed
+
+- **True Landscape Auto-Fit & Min Zoom (`App.svelte`, `PdfViewport.svelte`):** Re-measures the mounted viewport size after opening a PDF and lowers minimum zoom to `15%` so wide landscape documents fit completely on screen instead of zooming into the left edge.
+- **Sidebar Thumbnail Auto-Scroll (`Sidebar.svelte`):** Left preview thumbnails now smoothly scroll to follow the active page as you scroll or jump through a document.
+- **Locked Viewport & Container-Only Arrow Key Scrolling (`app.css`, `viewerEngine.ts`, `PdfViewport.svelte`, `App.svelte`):** Eliminated all `scrollIntoView()` calls and locked `html, body, #app` with `position: fixed; inset: 0; overflow: hidden;` so pressing arrow keys never pushes the titlebar off-screen; added `ArrowUp`/`ArrowDown`/`PageUp`/`PageDown` navigation inside the PDF container.
+- **Per-Tab Scroll Memory (`PdfViewport.svelte`, `App.svelte`):** Switching between open PDF tabs or returning from Home now restores each document's exact scroll position instead of jumping back to page 1.
+- **Fit-to-Width Anchored to Current Page (`App.svelte`, `PdfViewport.svelte`):** Fit Width and zoom changes now stay anchored on the page you are reading (`anchorToPageAfterZoom`), and landscape pages fit both width and height cleanly.
+- **Organize Pages Drag-Reorder & Save Reliability (`Sidebar.svelte`, `pdf_ops.rs`, `webOps.ts`, `App.svelte`):** Fixed the `draftOrder` effect feedback loop using `untrack()`, switched to continuous gap-free midpoint drag tracking with `e.preventDefault()` and `touch-none`, granted `fs_scope().allow_file` on `read_pdf_file`, and added `{ ignoreEncryption: true }` when reordering/annotating owner-restricted PDFs.
+
+---
+
 ## [0.5.5] - 2026-12-24
 
 ### Added

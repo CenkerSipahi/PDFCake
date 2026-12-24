@@ -1113,8 +1113,9 @@ pub fn get_startup_files() -> Vec<String> {
 /// bypassing tauri_plugin_fs dialog-only scope while validating extension,
 /// rejecting traversal and symlinks.
 #[tauri::command]
-pub fn read_pdf_file(path: String) -> Result<Vec<u8>, String> {
+pub fn read_pdf_file(app: AppHandle, path: String) -> Result<Vec<u8>, String> {
     let valid = validate_input_path(&path)?;
+    let _ = app.fs_scope().allow_file(&valid);
     fs::read(&valid).map_err(|e| format!("Failed to read PDF file '{}': {e}", valid.display()))
 }
 

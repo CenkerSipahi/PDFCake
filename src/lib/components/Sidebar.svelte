@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { ArrowDown, ArrowUp, BookOpen, FileText, GripVertical, RotateCw, Save, Scissors, Trash2 } from 'lucide-svelte';
   import { t } from '../i18n';
   import { ByteBudgetLruCache, releaseCanvasMemory } from '../pdf/lruCache';
@@ -69,8 +70,30 @@
     void docKey;
     const count = pageCount;
     const organizing = organizeMode;
-    if (!organizing || draftOrder.length !== count) {
+    const currentLen = untrack(() => draftOrder.length);
+    if (!organizing || currentLen !== count) {
       draftOrder = Array.from({ length: count }, (_, i) => i + 1);
+    }
+  });
+
+  // Auto-scroll thumbnail sidebar smoothly to follow the active page
+  $effect(() => {
+    const targetPage = currentPage;
+    if (!open || activePane !== 'thumbnails' || draggingOrigPage !== null || !scrollEl) return;
+    const card = thumbCards.get(targetPage);
+    if (!card) return;
+    const cardRect = card.getBoundingClientRect();
+    const scrollRect = scrollEl.getBoundingClientRect();
+    if (cardRect.top < scrollRect.top + 8 || cardRect.bottom > scrollRect.bottom - 8) {
+      const targetTop = Math.max(
+        0,
+        scrollEl.scrollTop +
+          (cardRect.top - scrollRect.top) -
+          scrollRect.height / 2 +
+          cardRect.height / 2,
+      );
+      scrollEl.scrollTo({ top: targetTop, behavior: 'smooth' });
+      requestAnimationFrame(() => computeVisibleThumbs());
     }
   });
 
@@ -248,8 +271,10 @@
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-thumb-action]')) return;
 
+    e.preventDefault();
     const startY = e.clientY;
     let hasMoved = false;
+    let swapLocked = false;
 
     const onMove = (ev: PointerEvent) => {
       if (!hasMoved && Math.abs(ev.clientY - startY) > 6) {
@@ -260,11 +285,19 @@
 
       // Gentle auto-scroll near top/bottom edges of the thumbnail list
       const listRect = scrollEl.getBoundingClientRect();
+      let scrolled = false;
       if (ev.clientY < listRect.top + 36) {
         scrollEl.scrollTop -= 12;
+        scrolled = true;
       } else if (ev.clientY > listRect.bottom - 36) {
         scrollEl.scrollTop += 12;
+        scrolled = true;
       }
+      if (scrolled) {
+        requestAnimationFrame(() => computeVisibleThumbs());
+      }
+
+      if (swapLocked) return;
 
       const fromIdx = draftOrder.indexOf(origPage);
       if (fromIdx === -1) return;
@@ -272,29 +305,23 @@
       const cardEls = Array.from(scrollEl.querySelectorAll<HTMLElement>('[data-thumb-page]'));
       if (cardEls.length === 0) return;
 
-      let targetIdx = -1;
-      const firstRect = cardEls[0].getBoundingClientRect();
-      const lastRect = cardEls[cardEls.length - 1].getBoundingClientRect();
-
-      if (ev.clientY < firstRect.top) {
-        targetIdx = 0;
-      } else if (ev.clientY > lastRect.bottom) {
-        targetIdx = cardEls.length - 1;
-      } else {
-        for (let i = 0; i < cardEls.length; i++) {
-          const rect = cardEls[i].getBoundingClientRect();
-          if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
-            const mid = rect.top + rect.height / 2;
-            targetIdx = i;
-            if (i > fromIdx && ev.clientY < mid) targetIdx = i - 1;
-            else if (i < fromIdx && ev.clientY > mid) targetIdx = i + 1;
-            break;
-          }
+      // Continuous midpoint scan across all cards (works smoothly across gaps)
+      let targetIdx = cardEls.length - 1;
+      for (let i = 0; i < cardEls.length; i++) {
+        const rect = cardEls[i].getBoundingClientRect();
+        if (ev.clientY < rect.top + rect.height / 2) {
+          targetIdx = i;
+          break;
         }
       }
 
-      if (targetIdx !== -1 && targetIdx !== fromIdx) {
+      if (targetIdx !== fromIdx) {
+        swapLocked = true;
         moveDraftIndex(fromIdx, targetIdx);
+        requestAnimationFrame(() => {
+          swapLocked = false;
+          computeVisibleThumbs();
+        });
       }
     };
 
@@ -404,9 +431,9 @@
               role="listitem"
               onpointerdown={(e) => startCardPointerDrag(e, origPage)}
               class={[
-                'group relative flex flex-col items-center rounded-none border p-2 transition-colors',
+                'group relative flex touch-none flex-col items-center rounded-none border p-2 transition-colors',
                 isDragging
-                  ? 'z-10 cursor-grabbing border-accent bg-accent-soft opacity-95 ring-2 ring-accent shadow-md'
+                  ? 'scale-[1.02] z-10 cursor-grabbing border-accent bg-accent-soft opacity-95 ring-2 ring-accent shadow-lg'
                   : 'cursor-grab',
                 !isDragging && isCurrent ? 'border-accent bg-canvas' : !isDragging ? 'border-line hover:border-ink-muted' : '',
               ].join(' ')}

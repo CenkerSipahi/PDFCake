@@ -166,7 +166,7 @@ export async function transformPdfPages(
   if (plan.length === 0) {
     throw new Error('Resulting document must contain at least one page.');
   }
-  const source = await PDFDocument.load(bytes);
+  const source = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const maxPages = source.getPageCount();
   const out = await PDFDocument.create();
 
@@ -188,7 +188,7 @@ export async function savePdfWithAnnotations(
   bytes: Uint8Array,
   annotations: AnnotationItem[],
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes);
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
   if (annotations.length === 0) {
     return doc.save();
   }

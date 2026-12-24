@@ -190,7 +190,7 @@
   function commitZoomInput() {
     if (!activeTab) return;
     const parsed = parseInt(zoomInput.replace(/[^0-9]/g, ''), 10);
-    if (Number.isFinite(parsed) && parsed >= 40 && parsed <= 300) {
+    if (Number.isFinite(parsed) && parsed >= 15 && parsed <= 300) {
       onZoomChange(Number((parsed / 100).toFixed(2)));
     } else {
       zoomInput = String(Math.round(activeTab.zoom * 100));
@@ -205,7 +205,7 @@
       if (!(event.ctrlKey || event.metaKey) || !activeTab) return;
       event.preventDefault();
       const step = event.deltaY < 0 ? 0.12 : -0.12;
-      const next = Number(Math.min(3, Math.max(0.4, activeTab.zoom + step)).toFixed(2));
+      const next = Number(Math.min(3, Math.max(0.15, activeTab.zoom + step)).toFixed(2));
       onZoomChange(next);
     };
     el.addEventListener('wheel', handler, { passive: false });
@@ -242,6 +242,10 @@
   const renderGeneration = new Map<number, number>();
   const activeRenderTasks = new Map<number, { cancel: () => void }>();
   const evictionTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const tabScrollPositions = new Map<string, { scrollTop: number; scrollLeft: number }>();
+  let scrollRestoreLock = false;
+  let zoomAnchorTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastMountedScrollEl: HTMLDivElement | null = null;
   let scrollRafId = 0;
   let lastDocRef: LoadedPdfDocument | null = null;
   let lastTabKey = '';
@@ -314,7 +318,11 @@
   });
 
   function recomputeVisiblePages() {
-    if (!scrollEl || !activeTab) return;
+    if (!scrollEl || !activeTab || scrollRestoreLock) return;
+    tabScrollPositions.set(activeTab.id, {
+      scrollTop: scrollEl.scrollTop,
+      scrollLeft: scrollEl.scrollLeft,
+    });
     const cr = scrollEl.getBoundingClientRect();
     const next: number[] = [];
     let bestPage: number | null = null;
@@ -362,6 +370,40 @@
     evictionTimers.clear();
   }
 
+  function restoreTabScroll(tabId: string, targetPage: number) {
+    scrollRestoreLock = true;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (scrollEl && tabId === activeTabId) {
+          const saved = tabScrollPositions.get(tabId);
+          if (saved) {
+            scrollEl.scrollTo({ top: saved.scrollTop, left: saved.scrollLeft, behavior: 'auto' });
+          } else if (targetPage > 1) {
+            scrollToPage(targetPage, true);
+          } else {
+            scrollEl.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+          }
+        }
+        scrollRestoreLock = false;
+        recomputeVisiblePages();
+      });
+    });
+  }
+
+  // Restore scroll position when returning from Home Screen to the same tab
+  $effect(() => {
+    const el = scrollEl;
+    if (!el || el === lastMountedScrollEl) {
+      lastMountedScrollEl = el;
+      return;
+    }
+    lastMountedScrollEl = el;
+    if (activeTabId && activeTab) {
+      const targetPage = Math.min(Math.max(1, activeTab.currentPage), activeTab.pageCount);
+      restoreTabScroll(activeTabId, targetPage);
+    }
+  });
+
   // Reset caches ONLY when the actual document or tab ID changes (never on scroll/annotation updates!)
   $effect(() => {
     const doc = pdfDoc;
@@ -374,6 +416,7 @@
     pageCache.clear();
     renderedSignature.clear();
     textRenderedSignature.clear();
+    pageSizeMap = {};
     for (const task of activeRenderTasks.values()) {
       try { task.cancel(); } catch { /* ignore */ }
     }
@@ -381,7 +424,8 @@
     for (const el of textLayerElements.values()) {
       el.innerHTML = '';
     }
-    visiblePages = [1];
+    const targetPage = Math.min(Math.max(1, activeTab?.currentPage ?? 1), Math.max(1, activeTab?.pageCount ?? 1));
+    visiblePages = [targetPage];
     searchMatches = [];
     searchIndex = 0;
     inlineDraft = null;
@@ -389,9 +433,11 @@
     drawDraft = null;
 
     if (doc && tabId) {
+      scrollRestoreLock = true;
       void getPageDimensions(doc, 1).then((dims) => {
+        if (tabId !== activeTabId) return;
         defaultPageSize = dims;
-        scheduleRecomputeVisible();
+        restoreTabScroll(tabId, targetPage);
       });
     }
   });
@@ -400,6 +446,10 @@
     if (scrollRafId) {
       cancelAnimationFrame(scrollRafId);
       scrollRafId = 0;
+    }
+    if (zoomAnchorTimer) {
+      clearTimeout(zoomAnchorTimer);
+      zoomAnchorTimer = null;
     }
     clearEvictionTimers();
     for (const task of activeRenderTasks.values()) {
@@ -550,18 +600,75 @@
     }
   });
 
-  export function scrollToPage(pageNum: number): void {
+  export function scrollToPage(pageNum: number, instant = false): void {
     const el = pageElements.get(pageNum);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el && scrollEl) {
+      const targetTop = Math.max(
+        0,
+        scrollEl.scrollTop + (el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top) - 16,
+      );
+      scrollEl.scrollTo({ top: targetTop, behavior: instant ? 'auto' : 'smooth' });
     }
     if (!visiblePages.includes(pageNum)) {
       visiblePages = [pageNum];
     }
   }
 
+  export function scrollByDelta(deltaY: number): void {
+    scrollEl?.scrollBy({ top: deltaY, behavior: 'auto' });
+  }
+
+  export function getContainerSize(): { width: number; height: number } {
+    if (scrollEl) {
+      return {
+        width: Math.max(320, scrollEl.clientWidth - 48),
+        height: Math.max(260, scrollEl.clientHeight - 40),
+      };
+    }
+    return {
+      width: Math.max(480, window.innerWidth - 360),
+      height: Math.max(360, window.innerHeight - 140),
+    };
+  }
+
   export function getContainerWidth(): number {
-    return scrollEl ? Math.max(320, scrollEl.clientWidth - 48) : 760;
+    return getContainerSize().width;
+  }
+
+  export function saveScrollPosition(tabId?: string): void {
+    const id = tabId ?? activeTabId;
+    if (scrollEl && id) {
+      tabScrollPositions.set(id, {
+        scrollTop: scrollEl.scrollTop,
+        scrollLeft: scrollEl.scrollLeft,
+      });
+    }
+  }
+
+  export function resetScrollOrigin(): void {
+    scrollEl?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    if (activeTabId) {
+      tabScrollPositions.set(activeTabId, { scrollTop: 0, scrollLeft: 0 });
+    }
+  }
+
+  export function anchorToPageAfterZoom(targetPage: number): void {
+    scrollRestoreLock = true;
+    if (zoomAnchorTimer) {
+      clearTimeout(zoomAnchorTimer);
+      zoomAnchorTimer = null;
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        scrollToPage(targetPage, true);
+        visiblePages = [targetPage];
+        zoomAnchorTimer = setTimeout(() => {
+          zoomAnchorTimer = null;
+          scrollRestoreLock = false;
+          recomputeVisiblePages();
+        }, 60);
+      });
+    });
   }
 
   function getEstimatedSize(pageNum: number, zoom: number, rotation: number): { width: number; height: number } {
@@ -1493,6 +1600,7 @@
       <!-- Virtualized Scrollable Page Canvas -->
       <div
         bind:this={scrollEl}
+        data-pdf-scroll
         onscroll={scheduleRecomputeVisible}
         class="min-h-0 min-w-0 flex-1 overflow-auto px-6 py-5"
       >
@@ -1925,7 +2033,7 @@
           </button>
           <button
             type="button"
-            onclick={() => onZoomChange(Number(Math.max(0.4, activeTab.zoom - 0.15).toFixed(2)))}
+            onclick={() => onZoomChange(Number(Math.max(0.15, activeTab.zoom - 0.15).toFixed(2)))}
             class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink"
             title={$t.zoomOut}
             aria-label={$t.zoomOut}

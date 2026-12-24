@@ -359,7 +359,16 @@ export function highlightSearchInTextLayer(
   }
 
   if (activeMark) {
-    activeMark.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    const scrollContainer = activeMark.closest('[data-pdf-scroll]') as HTMLElement | null;
+    if (scrollContainer) {
+      const cr = scrollContainer.getBoundingClientRect();
+      const mr = activeMark.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        scrollContainer.scrollTop + (mr.top - cr.top) - cr.height / 2 + mr.height / 2,
+      );
+      scrollContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }
   }
 }
 

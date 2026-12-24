@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.5.6",
+    "date": "2026-12-24",
+    "sections": {
+      "fixed": [
+        "Yatay PDF sayfaları açıldıktan sonra gerçek pencere boyutuna göre yeniden ölçülür ve minimum yakınlaştırma %15'e indirilerek sayfanın tamamı ekrana sığdırılır.",
+        "Soldaki önizleme paneli, belgeyi aşağı/yukarı kaydırdıkça aktif sayfayı otomatik takip eder.",
+        "Yön tuşları ve PageUp/PageDown artık yalnızca PDF alanı içinde kaydırır; üst çubuk hiçbir zaman ekran dışına kaymaz.",
+        "Açık PDF sekmeleri arasında geçiş yaptığınızda veya ana ekrandan döndüğünüzde kaldığınız konum korunur.",
+        "Ekrana sığdır ve yakınlaştırma değişiklikleri artık ilgisiz bir sayfaya atlamak yerine okuduğunuz sayfaya sabitlenir.",
+        "Sayfaları Organize Et modundaki sürükle-bırak döngü hatası, boşluk algılaması ve dosya kaydetme izin hataları giderildi."
+      ]
+    }
+  },
+  {
     "version": "0.5.5",
     "date": "2026-12-24",
     "sections": {
