@@ -8,7 +8,8 @@
         "New practical PDF tools: Page Numbers wizard, Crop PDF margins, Grayscale conversion, and 2-Up sheet layout.",
         "Organize Pages mode with Save button, drag handles, reliable up/down reorder buttons, and a first-time guided spotlight.",
         "Tools Tour button right below Onboarding Tour inside Settings → General.",
-        "Startup update notification bell and 3-option popup (Install update, Remind in 2 days, Don't remind me) with localized readable changelog."
+        "Startup update notification bell and 3-option popup (Install update, Remind in 2 days, Don't remind me) with localized readable changelog.",
+        "Drag-and-drop tab reordering in the top titlebar to arrange open PDF documents in any order."
       ],
       "changed": [
         "Landscape PDFs now auto-fit their full width on open instead of zooming in like portrait pages.",

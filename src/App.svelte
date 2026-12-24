@@ -604,6 +604,22 @@
     await activateTabDocument(tab);
   }
 
+  function handleReorderTabs(fromIndex: number, toIndex: number) {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= tabs.length ||
+      toIndex >= tabs.length
+    ) {
+      return;
+    }
+    const next = [...tabs];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    tabs = next;
+  }
+
   async function handleCloseTab(id: string) {
     const idx = tabs.findIndex((item) => item.id === id);
     if (idx === -1) return;
@@ -1329,6 +1345,7 @@
     }}
     onOpenWatermark={handleOpenInteractiveWatermark}
     onSelectTab={handleSelectTab}
+    onReorderTabs={handleReorderTabs}
     onCloseTab={handleCloseTab}
     onOpenFiles={handleOpenFiles}
     onOpenTools={openTools}

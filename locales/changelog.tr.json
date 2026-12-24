@@ -8,7 +8,8 @@
         "Yeni pratik PDF araçları: Sayfa Numarası ekleme sihirbazı, Sayfa Kırpma (Crop), Siyah-Beyaz (Gri Tonlama) dönüştürme ve 2-Up sayfa düzeni.",
         "Sayfaları Organize Et modu: Kaydet düğmesi, sürükleme tutamaçları, yukarı/aşağı taşıma düğmeleri ve ilk kullanımda rehberli tanıtım.",
         "Ayarlar → Genel altında Uygulama Turu'nun hemen yanına Araçlar Turu düğmesi eklendi.",
-        "Açılışta güncelleme bildirim penceresi (Yükle / 2 gün sonra hatırlat / Hatırlatma) ve üst çubuk bildirim zili eklendi."
+        "Açılışta güncelleme bildirim penceresi (Yükle / 2 gün sonra hatırlat / Hatırlatma) ve üst çubuk bildirim zili eklendi.",
+        "Üst çubuktaki açık PDF sekmelerini tutup sürükleyerek sırasını değiştirme desteği eklendi."
       ],
       "changed": [
         "Yatay PDF belgeleri açıldığında artık tamamı ekrana sığacak şekilde otomatik yakınlaştırmayla açılıyor.",

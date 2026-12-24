@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Practical PDF Tools (`PageToolsModal.svelte`, `webOps.ts`):** Added **Page Numbers**, **Crop PDF margins**, **Grayscale conversion**, and **2-Up A4 landscape layout**.
 - **Organize Pages Mode & Tools Tour (`Sidebar.svelte`, `ToolTourOverlay.svelte`):** Added an **Organize** ribbon mode with a **Save** button, drag handles, reliable up/down reorder buttons, a first-time spotlight, and a **Tools tour** button inside Settings → General.
 - **Update Notification Bell & Localized Structured Changelog (`UpdateNotificationModal.svelte`, `ChangelogView.svelte`, `locales/changelog.{en,tr}.json`):** Startup popup offers *Install update*, *Remind in 2 days*, or *Don't remind me* (pointing to Settings), and renders clean bilingual changelog cards instead of raw Markdown.
+- **Drag-to-Reorder Open PDF Tabs (`TopBar.svelte`, `App.svelte`):** Drag open document tabs horizontally in the custom titlebar to reorder them live without triggering window drag.
 
 ### Changed
 

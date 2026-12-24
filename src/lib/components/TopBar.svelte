@@ -69,6 +69,7 @@
     onQuickTool: (tool: 'text' | 'draw' | 'highlight' | 'note' | 'redact') => void;
     onOpenWatermark: () => void;
     onSelectTab: (id: string) => void;
+    onReorderTabs?: (fromIndex: number, toIndex: number) => void;
     onCloseTab: (id: string) => void;
     onOpenFiles: () => void;
     onOpenTools: (tab?: 'merge' | 'split' | 'compress' | 'export') => void;
@@ -123,6 +124,7 @@
     onQuickTool,
     onOpenWatermark,
     onSelectTab,
+    onReorderTabs,
     onCloseTab,
     onOpenFiles,
     onOpenTools,
@@ -149,6 +151,67 @@
 
   let menuOpen = $state(false);
   let isMaximized = $state(false);
+  let draggingTabId = $state<string | null>(null);
+  let tabListEl = $state<HTMLDivElement | null>(null);
+
+  function startTabPointerDrag(e: PointerEvent, tabId: string) {
+    if (e.button !== 0 || !onReorderTabs) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-tab-close]')) return;
+
+    const startX = e.clientX;
+    let hasMoved = false;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!hasMoved && Math.abs(ev.clientX - startX) > 6) {
+        hasMoved = true;
+        draggingTabId = tabId;
+      }
+      if (!hasMoved || !tabListEl) return;
+
+      const fromIndex = tabs.findIndex((item) => item.id === tabId);
+      if (fromIndex === -1) return;
+
+      const tabEls = Array.from(tabListEl.querySelectorAll<HTMLElement>('[data-tab-id]'));
+      if (tabEls.length === 0) return;
+
+      let targetIndex = -1;
+      const firstRect = tabEls[0].getBoundingClientRect();
+      const lastRect = tabEls[tabEls.length - 1].getBoundingClientRect();
+
+      if (ev.clientX < firstRect.left) {
+        targetIndex = 0;
+      } else if (ev.clientX > lastRect.right) {
+        targetIndex = tabEls.length - 1;
+      } else {
+        for (let i = 0; i < tabEls.length; i++) {
+          const rect = tabEls[i].getBoundingClientRect();
+          if (ev.clientX >= rect.left && ev.clientX <= rect.right) {
+            const mid = rect.left + rect.width / 2;
+            targetIndex = i;
+            if (i > fromIndex && ev.clientX < mid) targetIndex = i - 1;
+            else if (i < fromIndex && ev.clientX > mid) targetIndex = i + 1;
+            break;
+          }
+        }
+      }
+
+      if (targetIndex !== -1 && targetIndex !== fromIndex) {
+        onReorderTabs(fromIndex, targetIndex);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      draggingTabId = null;
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
 
   $effect(() => {
     if (!isTauri()) return;
@@ -199,7 +262,7 @@
   async function handleStartDrag(event: MouseEvent) {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('button, input, a, [role="tab"]')) return;
+    if (target?.closest('button, input, a, [role="tab"], [data-tab-id]')) return;
     if (!isTauri()) return;
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -232,7 +295,7 @@
     data-tauri-drag-region
     onmousedown={handleStartDrag}
     ondblclick={(e) => {
-      if (!(e.target as HTMLElement | null)?.closest('button, [role="tab"]')) {
+      if (!(e.target as HTMLElement | null)?.closest('button, [role="tab"], [data-tab-id]')) {
         void handleToggleMaximize();
       }
     }}
@@ -342,20 +405,28 @@
 
     <!-- Integrated PDF Tabs right inside the custom titlebar -->
     <div
+      bind:this={tabListEl}
       data-tour="titlebar-tabs"
       class="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto pt-1 [scrollbar-width:none]"
       role="tablist"
       aria-label="Open documents"
-      data-tauri-drag-region
     >
       {#each tabs as tab (tab.id)}
         {@const isActive = !showingHome && activeTab?.id === tab.id}
+        {@const isDragging = draggingTabId === tab.id}
         <div
+          data-tab-id={tab.id}
+          onpointerdown={(e) => startTabPointerDrag(e, tab.id)}
           class={[
-            'group flex h-[30px] max-w-[210px] shrink-0 items-center gap-1.5 rounded-none border border-b-0 px-2.5 text-xs transition-colors',
-            isActive
+            'group relative flex h-[30px] max-w-[210px] shrink-0 select-none items-center gap-1.5 rounded-none border border-b-0 px-2.5 text-xs transition-colors',
+            isDragging
+              ? 'z-10 cursor-grabbing border-accent bg-canvas opacity-90 ring-1 ring-accent'
+              : 'cursor-grab',
+            !isDragging && isActive
               ? 'border-line bg-canvas font-medium text-ink'
-              : 'border-transparent bg-transparent text-ink-muted hover:bg-subtle/70 hover:text-ink',
+              : !isDragging
+                ? 'border-transparent bg-transparent text-ink-muted hover:bg-subtle/70 hover:text-ink'
+                : 'font-medium text-ink',
           ].join(' ')}
         >
           <button
@@ -363,7 +434,7 @@
             role="tab"
             aria-selected={isActive}
             onclick={() => onSelectTab(tab.id)}
-            class="min-w-0 flex-1 truncate text-left"
+            class="min-w-0 flex-1 cursor-[inherit] truncate text-left"
             title={tab.title}
           >
             {tab.title}
@@ -373,6 +444,7 @@
           {/if}
           <button
             type="button"
+            data-tab-close
             onclick={() => onCloseTab(tab.id)}
             class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-70 hover:bg-subtle hover:text-ink hover:opacity-100"
             aria-label={`${$t.closeTab} ${tab.title}`}
