@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3 License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.5.5-1F242D.svg" alt="Version 0.5.7 Stable" />
+  <img src="https://img.shields.io/badge/Version-0.5.7%20Stable-1F242D.svg" alt="Version 0.5.7 Stable" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -74,11 +74,11 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 - **Eye-Comfort Reading Filter (`Shift+I` — 3 Modes):** PDFCake's signature feature for comfortable long-session reading — press **`Shift+I`** (or click the eye icon) to cycle smoothly between **Original**, **Warm Sepia**, and **Soft Invert** without altering the underlying PDF. Reduces glare and eye strain during day or night reading!
 - **Slate Dark Mode & 4 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of four palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*); change anytime in **Settings → Customization**.
 - **Single-Element Eraser & Locked Text Highlights:** Text-selected highlights stay anchored in place so you never accidentally drag them. Use the new **Eraser** tool on the left rail to delete only the exact highlight, note, drawing, text, or signature you left-click (undoable with `Ctrl+Z`).
-- **In-App 1-Click Update Installer & Smart Notifications:** Notification bell in the titlebar and a 3-option startup update popup (*Install update*, *Remind in 2 days*, *Don't remind me*) with a clean, localized changelog (`locales/changelog.{en,tr}.json`).
-- **Embedded PDF Text Editing & Organize Pages Mode:** Click **Edit PDF text** in the Edit sub-ribbon to replace embedded lines in place, or switch to **Organize** mode to reorder pages via drag-and-drop or up/down buttons with a dedicated **Save** action and replayable **Tools Tour** (Settings → General).
+- **In-App 1-Click Update Installer & Smart Notifications:** Checks **once per app launch** (no background polling), highlights the titlebar notification bell, and opens a 3-option startup popup (*Install update*, *Remind in 2 days*, *Don't remind me*) with a clean localized changelog (`locales/changelog.{en,tr}.json`). All external GitHub links open reliably in your system browser via a safe HTTPS-only native opener.
+- **Embedded PDF Text Editing & Organize Pages Mode:** Click **Edit PDF text** in the Edit sub-ribbon to replace embedded lines in place, or switch to **Organize** mode to reorder pages via instant zero-lag pointer drag-and-drop or up/down buttons (strictly active in Organize mode; auto-exits on **Save**). The left preview sidebar automatically scrolls to follow the active page, and the replayable **Tools Tour** lives in **Settings → General**.
 - **Practical PDF Tools:** Merge, split, compress, export images, **Page Numbers**, **Crop margins**, **Grayscale**, and **2-Up sheet layout** — all 100% local.
 - **Turkish-Safe `Ctrl+F` Search Highlighting:** Case-insensitive and Turkish `İ`/`I`/`ı`/`i` tolerant matching with direct yellow/orange highlights on the PDF text layer.
-- **Landscape Auto-Fit:** Landscape PDFs automatically zoom to fit their full width on open.
+- **Landscape Auto-Fit, Tab Reordering & Scroll Memory:** Wide landscape PDFs auto-fit both width and height (minimum zoom down to `15%`), open tabs can be dragged to reorder live in the titlebar, switching tabs or returning from Home preserves exact scroll positions, and Fit-to-Width / zoom stay anchored on your current page.
 - **Single-Instance IPC & Window-Wide Drag-and-Drop:** Opening a PDF via Windows **"Open With"** or dropping a `.pdf` anywhere onto the window opens it immediately in a **new tab** inside your existing running instance (`tauri-plugin-single-instance` + native OS `onDragDropEvent`).
 - **Crisp 2× Rendering & Zero-Flicker Scroll Buffer:** Double-buffered offscreen rendering with a minimum `2.0×` supersampling floor (`MAX_VIEWPORT_DPR = 2.5`, `MAX_CANVAS_PIXELS = 16M`), `±1` adjacent page pre-rendering, a `96 MB` LRU canvas cache, and `600ms` off-screen eviction debounce keep pages razor-sharp and flicker-free during rapid scrolling or annotation dragging.
 - **Docked Non-Overlapping Workspace:** Left quick-tools rail and right utility rail sit in docked flex columns that never cover PDF pages, with an always-visible vertical `50%–200%` zoom slider and a **Gapless (Comic)** reading mode toggle.
@@ -94,7 +94,7 @@ PDFCake runs native PDF operations (**merge, split, transform, compress, metadat
 
 | Stack | Typical Installer Size | Idle RAM Footprint | Cold Startup | Memory Safety | Cross-Platform (Win/Mac/Linux) | Native "Open With" |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Rust + Tauri v2 (PDFCake)** | **~8–14 MB** | **~60–110 MB** | **Fast (<1s)** | **Compile-time guaranteed** | **Yes (single repo)** | **Yes** |
+| **Rust + Tauri v2 (PDFCake)** | **~8–14 MB** | **~149 MB measured** | **Fast (<1s)** | **Compile-time guaranteed** | **Yes (single repo)** | **Yes** |
 | Electron (Node + Chromium) | ~120–180 MB | ~250–450 MB | Moderate (1.5–3s) | GC (JS) | Yes | Yes |
 | Python + PyQt / PySide | ~65–130 MB | ~140–240 MB | Slow (2–4s) | GC (Python) | Yes | Manual |
 | C# / WPF (.NET) | ~50–95 MB | ~110–190 MB | Moderate | GC (.NET) | Windows-only (WPF) | Yes |
@@ -169,6 +169,8 @@ See [FEATURES.pdf (EN)](docs/en/FEATURES.pdf), [OZELLIKLER.pdf (TR)](docs/tr/OZE
 | `Ctrl+B` / `Cmd+B` | Toggle Sidebar (Preview / Outline) |
 | `Ctrl+F` / `Cmd+F` | Find text in active document (with match list) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo annotation |
+| `↑` / `↓` | Scroll active PDF vertically |
+| `PageUp` / `PageDown` | Previous / Next page |
 | `←` / `→` | Previous / Next page (single-page view) |
 | `Shift+I` | Cycle reading filter (`Original` → `Warm sepia` → `Soft invert`) |
 | `Esc` | Close open palette, modal, or search bar |
@@ -270,7 +272,7 @@ Free code signing provided by [SignPath.io](https://signpath.io/), certificate b
 
 - **Maintainer / Committers & Reviewers:** [Cenker Sipahi](https://github.com/CenkerSipahi) (sole project owner and release approver).
 - **Development Transparency:** PDFCake is built with AI-assisted development tooling; every change, release artifact, and dependency is reviewed, tested, and approved by the maintainer before publication.
-- **Privacy Policy:** PDFCake processes all PDF documents **100% locally on your device**. It collects no telemetry, no analytics, and no personal data, and never uploads documents to external servers. Network requests occur only when you explicitly click *Check for updates* or *Download language pack* (connecting to GitHub).
+- **Privacy Policy:** PDFCake processes all PDF documents **100% locally on your device**. It collects no telemetry, no analytics, and no personal data, and never uploads documents to external servers. Network requests to GitHub occur only for the single startup update check, manual *Check for updates*, or *Download language pack*.
 
 ---
 
