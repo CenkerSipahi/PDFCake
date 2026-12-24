@@ -267,7 +267,7 @@
   }
 
   function startCardPointerDrag(e: PointerEvent, origPage: number) {
-    if (e.button !== 0) return;
+    if (!organizeMode || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-thumb-action]')) return;
 
@@ -431,10 +431,13 @@
               role="listitem"
               onpointerdown={(e) => startCardPointerDrag(e, origPage)}
               class={[
-                'group relative flex touch-none flex-col items-center rounded-none border p-2 transition-colors',
+                'group relative flex flex-col items-center rounded-none border p-2 transition-colors',
+                organizeMode ? 'touch-none' : '',
                 isDragging
                   ? 'scale-[1.02] z-10 cursor-grabbing border-accent bg-accent-soft opacity-95 ring-2 ring-accent shadow-lg'
-                  : 'cursor-grab',
+                  : organizeMode
+                    ? 'cursor-grab'
+                    : 'cursor-pointer',
                 !isDragging && isCurrent ? 'border-accent bg-canvas' : !isDragging ? 'border-line hover:border-ink-muted' : '',
               ].join(' ')}
             >
