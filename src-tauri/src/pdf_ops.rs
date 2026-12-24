@@ -14,6 +14,7 @@ use tauri::AppHandle;
 use tauri_plugin_fs::FsExt;
 
 const INHERITABLE_PAGE_KEYS: &[&[u8]] = &[b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
+const APP_DISPLAY_VERSION: &str = "0.5.8.1";
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Deserialize)]
@@ -91,22 +92,141 @@ fn validate_no_parent_dir(path: &Path, label: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn strip_surrounding_quotes(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2
+        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+    {
+        return trimmed[1..trimmed.len() - 1].trim();
+    }
+    trimmed
+}
+
+fn percent_decode_utf8(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Normalizes an external file path passed by OS "Open With", CLI args, or `single_instance`.
+/// Handles surrounding quotes, `file://` URIs with percent-encoded UTF-8 characters,
+/// relative paths (resolved against `cwd`), rejects `..` traversal, and requires `.pdf`.
+pub(crate) fn normalize_external_pdf_path(raw: &str, cwd: Option<&str>) -> Option<PathBuf> {
+    let unquoted = strip_surrounding_quotes(raw);
+    if unquoted.is_empty() {
+        return None;
+    }
+
+    let cleaned = if unquoted
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"file://"))
+    {
+        let rest = &unquoted[7..];
+        let rest = if rest
+            .as_bytes()
+            .get(..9)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"localhost"))
+            && matches!(rest.as_bytes().get(9), None | Some(b'/'))
+        {
+            &rest[9..]
+        } else {
+            rest
+        };
+        let decoded = percent_decode_utf8(rest);
+        // On Windows URIs look like `/C:/Users/...` -> strip leading `/` before drive letter
+        #[cfg(windows)]
+        let decoded = {
+            let b = decoded.as_bytes();
+            if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+                decoded[1..].to_string()
+            } else {
+                decoded
+            }
+        };
+        decoded
+    } else {
+        unquoted.to_string()
+    };
+
+    let mut path = PathBuf::from(&cleaned);
+    if !path.is_absolute() {
+        if let Some(base) = cwd {
+            let base_trimmed = strip_surrounding_quotes(base);
+            if !base_trimmed.is_empty() {
+                path = PathBuf::from(base_trimmed).join(path);
+            }
+        }
+    }
+
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    if !has_pdf_extension(&path) {
+        return None;
+    }
+    Some(path)
+}
+
 fn validate_input_path(raw: &str) -> Result<PathBuf, String> {
     if raw.trim().is_empty() {
         return Err("Input path must not be empty".to_string());
     }
-    let path = PathBuf::from(raw);
-    validate_no_parent_dir(&path, "Input path")?;
-    if !has_pdf_extension(&path) {
-        return Err(format!("Input path must have a .pdf extension: {raw}"));
+    let path = normalize_external_pdf_path(raw, None).ok_or_else(|| {
+        let candidate = PathBuf::from(strip_surrounding_quotes(raw));
+        if candidate.components().any(|c| matches!(c, Component::ParentDir)) {
+            "Input path must not contain parent directory traversal ('..')".to_string()
+        } else {
+            format!("Input path must have a .pdf extension: {raw}")
+        }
+    })?;
+    #[cfg(unix)]
+    {
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|_| format!("Input file does not exist: {raw}"))?;
+        if meta.file_type().is_symlink() {
+            return Err(format!("Input path must not be a symbolic link: {raw}"));
+        }
+        if !meta.is_file() {
+            return Err(format!("Input path is not a regular file: {raw}"));
+        }
     }
-    let meta = fs::symlink_metadata(&path)
-        .map_err(|_| format!("Input file does not exist: {raw}"))?;
-    if meta.file_type().is_symlink() {
-        return Err(format!("Input path must not be a symbolic link: {raw}"));
-    }
-    if !meta.is_file() {
-        return Err(format!("Input path is not a regular file: {raw}"));
+    #[cfg(not(unix))]
+    {
+        // Reject real Windows symlinks while still allowing OneDrive Files On-Demand
+        // cloud placeholders (which report is_symlink() == false and resolve via metadata()).
+        if let Ok(sm) = fs::symlink_metadata(&path) {
+            if sm.file_type().is_symlink() {
+                return Err(format!("Input path must not be a symbolic link: {raw}"));
+            }
+        }
+        let meta = fs::metadata(&path)
+            .map_err(|_| format!("Input file does not exist: {raw}"))?;
+        if !meta.is_file() {
+            return Err(format!("Input path is not a regular file: {raw}"));
+        }
     }
     Ok(path)
 }
@@ -899,14 +1019,15 @@ pub fn run_ocr_local(png_bytes: Vec<u8>, lang: String) -> Result<OcrResult, Stri
     }
 }
 
-fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64, u64)> {
     let cleaned = raw.trim().trim_start_matches(['v', 'V']);
     let core = cleaned.split('-').next()?.split('+').next()?;
     let mut parts = core.split('.');
     let major = parts.next()?.parse::<u64>().ok()?;
     let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
     let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
-    Some((major, minor, patch))
+    let build = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch, build))
 }
 
 fn is_newer_semver(current: &str, latest: &str) -> bool {
@@ -918,7 +1039,7 @@ fn is_newer_semver(current: &str, latest: &str) -> bool {
 
 #[tauri::command]
 pub async fn check_for_updates() -> Result<UpdateInfo, String> {
-    let current = env!("CARGO_PKG_VERSION").to_string();
+    let current = APP_DISPLAY_VERSION.to_string();
     let fallback_url = "https://github.com/CenkerSipahi/PDFCake/releases".to_string();
 
     let client = reqwest::Client::builder()
@@ -1100,23 +1221,27 @@ pub async fn download_and_install_update(
 
 #[tauri::command]
 pub fn get_startup_files() -> Vec<String> {
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
+    let cwd_opt = cwd.as_deref();
     std::env::args()
         .skip(1)
-        .filter(|arg| {
-            let p = Path::new(arg);
-            has_pdf_extension(p) && p.is_file()
-        })
+        .filter_map(|arg| normalize_external_pdf_path(&arg, cwd_opt))
+        .filter(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
         .collect()
 }
 
-/// Safely reads any user-selected/recent/external .pdf file from disk,
-/// bypassing tauri_plugin_fs dialog-only scope while validating extension,
-/// rejecting traversal and symlinks.
+/// Safely reads any user-selected/recent/external .pdf file from disk as binary IPC,
+/// bypassing tauri_plugin_fs dialog-only scope while validating extension and rejecting traversal.
 #[tauri::command]
-pub fn read_pdf_file(app: AppHandle, path: String) -> Result<Vec<u8>, String> {
+pub fn read_pdf_file(app: AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
     let valid = validate_input_path(&path)?;
     let _ = app.fs_scope().allow_file(&valid);
-    fs::read(&valid).map_err(|e| format!("Failed to read PDF file '{}': {e}", valid.display()))
+    let bytes =
+        fs::read(&valid).map_err(|e| format!("Failed to read PDF file '{}': {e}", valid.display()))?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 fn parse_lang_code(raw: &str) -> Option<String> {
@@ -2132,9 +2257,48 @@ mod tests {
         assert!(is_newer_semver("0.2.0", "v0.3.0"));
         assert!(is_newer_semver("0.3.0", "1.0.0"));
         assert!(is_newer_semver("0.3.0", "0.3.1"));
+        assert!(is_newer_semver("0.5.8", "v0.5.8.1"));
+        assert!(is_newer_semver("0.5.8.1", "v0.5.9"));
+        assert!(!is_newer_semver("0.5.8.1", "v0.5.8.1"));
+        assert!(!is_newer_semver("0.5.8.1", "v0.5.8"));
         assert!(!is_newer_semver("0.3.0", "v0.3.0"));
         assert!(!is_newer_semver("0.3.0", "v0.2.9"));
         assert!(!is_newer_semver("0.3.0", "invalid"));
+    }
+
+    #[test]
+    fn normalizes_external_pdf_paths_safely() {
+        assert_eq!(
+            normalize_external_pdf_path(r#"  "C:\Docs\Rapor.pdf"  "#, None),
+            Some(PathBuf::from(r"C:\Docs\Rapor.pdf"))
+        );
+        assert_eq!(
+            normalize_external_pdf_path("file:///C:/Users/Test/a%20b%20%C4%9F.pdf", None),
+            Some(PathBuf::from(if cfg!(windows) {
+                "C:/Users/Test/a b ğ.pdf"
+            } else {
+                "/C:/Users/Test/a b ğ.pdf"
+            }))
+        );
+        let rel = normalize_external_pdf_path("docs/file.pdf", Some(r"C:\Work"));
+        assert_eq!(rel, Some(PathBuf::from(r"C:\Work").join("docs/file.pdf")));
+        // Turkish multi-byte UTF-8 paths must never panic on ASCII prefix slicing
+        assert_eq!(
+            normalize_external_pdf_path(r"D:\Şişe.pdf", None),
+            Some(PathBuf::from(r"D:\Şişe.pdf"))
+        );
+        assert_eq!(
+            normalize_external_pdf_path("çağrı.pdf", None),
+            Some(PathBuf::from("çağrı.pdf"))
+        );
+        assert_eq!(
+            normalize_external_pdf_path("file:///Öğütücü.pdf", None),
+            Some(PathBuf::from("/Öğütücü.pdf"))
+        );
+        assert_eq!(normalize_external_pdf_path("../secret.pdf", None), None);
+        assert_eq!(normalize_external_pdf_path("file:///C:/a/%2e%2e/b.pdf", None), None);
+        assert_eq!(normalize_external_pdf_path(r"C:\Docs\notes.txt", None), None);
+        assert_eq!(normalize_external_pdf_path("   ", None), None);
     }
 
     #[test]

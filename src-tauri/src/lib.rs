@@ -5,17 +5,26 @@ use tauri::{Emitter, Manager};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            // Focus existing window and forward any .pdf arguments to open in a new tab!
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            // Focus existing window and forward all valid .pdf arguments as a Vec<String>
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.unminimize();
                 let _ = win.set_focus();
             }
-            for arg in args.iter().skip(1) {
-                let lower = arg.to_ascii_lowercase();
-                if lower.ends_with(".pdf") && std::path::Path::new(arg).is_file() {
-                    let _ = app.emit("open-external-pdf", arg.clone());
-                }
+            let cwd_opt = if cwd.trim().is_empty() {
+                None
+            } else {
+                Some(cwd.as_str())
+            };
+            let pdf_paths: Vec<String> = args
+                .iter()
+                .skip(1)
+                .filter_map(|arg| pdf_ops::normalize_external_pdf_path(arg, cwd_opt))
+                .filter(|p| p.is_file())
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            if !pdf_paths.is_empty() {
+                let _ = app.emit("open-external-pdf", pdf_paths);
             }
         }))
         .plugin(tauri_plugin_dialog::init())

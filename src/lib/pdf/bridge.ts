@@ -450,8 +450,12 @@ export async function getStartupFiles(): Promise<string[]> {
 export async function readPdfFile(filePath: string): Promise<Uint8Array> {
   if (isTauri()) {
     const { invoke } = await import('@tauri-apps/api/core');
-    const bytes = await invoke<number[]>('read_pdf_file', { path: filePath });
-    return new Uint8Array(bytes);
+    const raw = await invoke<ArrayBuffer | Uint8Array | number[]>('read_pdf_file', {
+      path: filePath,
+    });
+    if (raw instanceof Uint8Array) return raw;
+    if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+    return new Uint8Array(raw);
   }
   throw new Error('Reading disk paths requires the PDFCake desktop app.');
 }

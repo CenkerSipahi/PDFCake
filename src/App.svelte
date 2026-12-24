@@ -52,6 +52,7 @@
     computePresentationFitZoom,
     shouldCommitZoomChange,
   } from './lib/pdf/presentationMath';
+  import { normalizeExternalPdfPayload } from './lib/pdf/externalOpen';
   import { applyPalette, loadPalette, type PaletteId } from './lib/theme';
   import {
     clearRecentFiles,
@@ -446,6 +447,37 @@
     startupChecked = true;
     applyPalette(palette, theme);
     void (async () => {
+      // Register external open & drag-drop listeners immediately to avoid startup event races
+      if (isTauri()) {
+        try {
+          const { listen } = await import('@tauri-apps/api/event');
+          await listen<string | string[]>('open-external-pdf', async (event) => {
+            const incoming = normalizeExternalPdfPayload(event.payload);
+            for (const p of incoming) {
+              await openDiskPath(p);
+            }
+          });
+        } catch {
+          // ignore if event bridge unavailable
+        }
+
+        try {
+          const { getCurrentWindow } = await import('@tauri-apps/api/window');
+          await getCurrentWindow().onDragDropEvent(async (event) => {
+            if (event.payload.type === 'drop') {
+              const pdfPaths = (event.payload.paths ?? []).filter((p) =>
+                p.toLowerCase().endsWith('.pdf'),
+              );
+              for (const p of pdfPaths) {
+                await openDiskPath(p);
+              }
+            }
+          });
+        } catch {
+          // ignore if window drag-drop bridge unavailable
+        }
+      }
+
       const installerLang = await getInitialLanguage();
       const resolved = await initLanguage(installerLang);
 
@@ -473,36 +505,6 @@
       }
 
       if (isTauri()) {
-        // Listen for single-instance "Open With" PDF paths sent from secondary launches
-        try {
-          const { listen } = await import('@tauri-apps/api/event');
-          await listen<string[]>('open-external-pdf', (event) => {
-            const incoming = event.payload ?? [];
-            for (const p of incoming) {
-              void openDiskPath(p);
-            }
-          });
-        } catch {
-          // ignore if event bridge unavailable
-        }
-
-        // Listen for native OS drag-and-drop anywhere on the Tauri window
-        try {
-          const { getCurrentWindow } = await import('@tauri-apps/api/window');
-          await getCurrentWindow().onDragDropEvent((event) => {
-            if (event.payload.type === 'drop') {
-              const pdfPaths = (event.payload.paths ?? []).filter((p) =>
-                p.toLowerCase().endsWith('.pdf'),
-              );
-              for (const p of pdfPaths) {
-                void openDiskPath(p);
-              }
-            }
-          });
-        } catch {
-          // ignore if window drag-drop bridge unavailable
-        }
-
         const paths = await getStartupFiles();
         for (const p of paths) {
           await openDiskPath(p);
@@ -807,7 +809,8 @@
       const parts = filePath.split(/[/\\]/);
       const name = parts[parts.length - 1] || 'document.pdf';
       await openTabFromBytes(name, data, filePath);
-    } catch {
+    } catch (err) {
+      console.error('[PDFCake] Failed to open disk PDF:', filePath, err);
       showStatus($t.errorOpen, true);
     }
   }

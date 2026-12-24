@@ -17,6 +17,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.8.1] - 2026-12-24
+
+### Fixed
+
+- **Windows "Open With" / Default App PDF Opening:** Fixed an event payload mismatch where launching a second `.pdf` while PDFCake was already running sent a single path string to a listener expecting a string array, causing JavaScript to iterate characters instead of paths and show an open error. Both the desktop backend and frontend now send and normalize `string[]` payloads safely and open multiple files sequentially.
+- **Quoted Paths, `file://` URIs, Relative Paths & Turkish UTF-8 Characters:** Added UTF-8 byte-safe path normalization (removing surrounding quotes, decoding `file://` URIs and percent-encoded characters, resolving relative paths against the working directory, and rejecting `..` traversal) so paths with spaces or Turkish characters (`ş`, `ğ`, `ı`, `ü`, `ö`, `ç`) open reliably without panics.
+- **OneDrive Cloud Files & Binary IPC Loading:** Updated Windows file validation to preserve real symbolic link rejection while allowing OneDrive Files On-Demand cloud placeholders to open normally. Switched `read_pdf_file` from JSON byte arrays to Tauri binary IPC responses (`tauri::ipc::Response`) for faster, lower-memory file loading.
+- **Early Event Registration & 4-Part Version Check:** Registered external open and drag-and-drop listeners before startup initialization to avoid missing launch events, and updated update version parsing to compare 4-part patch releases (`0.5.8` → `0.5.8.1`).
+
+---
+
 ## [0.5.8] - 2026-12-24 (Stable)
 
 ### Added
