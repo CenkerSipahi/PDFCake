@@ -35,6 +35,7 @@
   import { ByteBudgetLruCache, releaseCanvasMemory } from '../pdf/lruCache';
   import {
     getPageDimensions,
+    highlightSearchInTextLayer,
     renderPageTextLayer,
     renderPageToCanvas,
     searchPdfText,
@@ -264,9 +265,12 @@
   } | null>(null);
   let inlineDraft = $state<{
     page: number;
-    type: 'note' | 'text';
+    type: 'note' | 'text' | 'edit-text';
     x: number;
     y: number;
+    width?: number;
+    height?: number;
+    fontSize?: number;
     value: string;
   } | null>(null);
   let draggingAnn = $state<{
@@ -530,6 +534,14 @@
           .then(() => {
             if (renderGeneration.get(pageNum) !== gen) return;
             textRenderedSignature.set(cacheKey, sig);
+            if (searchQuery.trim()) {
+              const activeMatch = searchMatches[searchIndex];
+              highlightSearchInTextLayer(
+                textEl,
+                searchQuery,
+                activeMatch && activeMatch.page === pageNum ? activeMatch.indexInPage : -1,
+              );
+            }
           })
           .catch(() => {
             // Ignore cancelled or text-less page text layer errors
@@ -632,12 +644,31 @@
     }, 180);
   }
 
+  function applySearchHighlights() {
+    const activeMatch = searchMatches[searchIndex];
+    for (const [pageNum, textEl] of textLayerElements.entries()) {
+      highlightSearchInTextLayer(
+        textEl,
+        searchQuery,
+        activeMatch && activeMatch.page === pageNum ? activeMatch.indexInPage : -1,
+      );
+    }
+  }
+
+  $effect(() => {
+    void searchQuery;
+    void searchIndex;
+    void searchMatches;
+    applySearchHighlights();
+  });
+
   function jumpToSearchMatch(index: number) {
     if (index < 0 || index >= searchMatches.length) return;
     searchIndex = index;
     const match = searchMatches[index];
     scrollToPage(match.page);
     onCurrentPageChange(match.page);
+    setTimeout(() => applySearchHighlights(), 80);
   }
 
   function stepSearch(delta: -1 | 1) {
@@ -652,8 +683,29 @@
     return { x, y };
   }
 
-  // Text-selection highlighting when activeTool === 'highlight' && hlMode === 'text'
-  function handleTextLayerMouseUp(pageNum: number) {
+  // Text-selection highlighting OR embedded PDF text click-to-edit
+  function handleTextLayerMouseUp(pageNum: number, event: MouseEvent) {
+    if (activeTool === 'edit-text') {
+      const target = event.target as HTMLElement | null;
+      if (target && target.tagName === 'SPAN' && (target.textContent ?? '').trim().length > 0) {
+        const pageEl = pageElements.get(pageNum);
+        if (!pageEl) return;
+        const pr = pageEl.getBoundingClientRect();
+        const sr = target.getBoundingClientRect();
+        const fontSizePx = parseFloat(window.getComputedStyle(target).fontSize || '12') / (activeTab?.zoom ?? 1);
+        inlineDraft = {
+          page: pageNum,
+          type: 'edit-text',
+          x: Math.max(0, (sr.left - pr.left) / Math.max(1, pr.width)),
+          y: Math.max(0, (sr.top - pr.top) / Math.max(1, pr.height)),
+          width: Math.min(0.95, Math.max(0.06, sr.width / Math.max(1, pr.width))),
+          height: Math.min(0.2, Math.max(0.018, sr.height / Math.max(1, pr.height))),
+          fontSize: Math.max(8, Math.min(36, Math.round(fontSizePx))),
+          value: target.textContent ?? '',
+        };
+      }
+      return;
+    }
     if (activeTool !== 'highlight' || hlMode !== 'text') return;
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return;
@@ -911,6 +963,25 @@
   function commitInlineDraft() {
     if (!inlineDraft) return;
     const text = inlineDraft.value.trim();
+    if (inlineDraft.type === 'edit-text' && inlineDraft.value !== undefined) {
+      onAddAnnotation({
+        id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        page: inlineDraft.page,
+        type: 'edit-text',
+        color: editColor === '#BA1200' ? '#1F242D' : editColor,
+        bgColor: '#FFFFFF',
+        fontSize: inlineDraft.fontSize ?? editFontSize,
+        bold: editBold,
+        x: inlineDraft.x,
+        y: inlineDraft.y,
+        width: inlineDraft.width ?? 0.2,
+        height: inlineDraft.height ?? 0.025,
+        text: inlineDraft.value,
+        createdAt: Date.now(),
+      });
+      inlineDraft = null;
+      return;
+    }
     if (text) {
       onAddAnnotation({
         id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -973,6 +1044,7 @@
     if (tool === 'draw') return $t.annotationHintDraw;
     if (tool === 'text') return $t.annotationHintText;
     if (tool === 'signature') return $t.annotationHintSignature;
+    if (tool === 'edit-text') return $t.annotationHintEditText;
     if (tool === 'erase') return $t.annotationHintErase;
     if (tool === 'redact') return $t.annotationHintRedact;
     return '';
@@ -1125,7 +1197,7 @@
       </div>
 
       <footer class="pt-5 text-center text-[11px] text-ink-muted">
-        {$t.copyrightNotice}
+        © 2026 <a href="https://github.com/CenkerSipahi/" target="_blank" rel="noreferrer" class="underline hover:opacity-80">Cenker Sipahi</a> · PDFCake
       </footer>
     </div>
   {:else}
@@ -1453,20 +1525,20 @@
                 class={`block h-full w-full bg-white ${filterClass}`}
               ></canvas>
 
-              <!-- Selectable PDF.js TextLayer (active in cursor OR highlight:text mode) -->
+              <!-- Selectable PDF.js TextLayer (active in cursor, highlight:text, OR edit-text mode) -->
               <div
                 use:registerTextLayer={pageNum}
                 role="presentation"
-                onmouseup={() => handleTextLayerMouseUp(pageNum)}
+                onmouseup={(e) => handleTextLayerMouseUp(pageNum, e)}
                 class="pdfcake-text-layer"
-                class:pointer-events-auto={activeTool === 'cursor' || (activeTool === 'highlight' && hlMode === 'text')}
-                class:pointer-events-none={activeTool !== 'cursor' && !(activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-auto={activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-none={activeTool !== 'cursor' && activeTool !== 'edit-text' && !(activeTool === 'highlight' && hlMode === 'text')}
               ></div>
 
               <!-- Annotation overlay -->
               <div
                 class="absolute inset-0 z-10 select-none"
-                class:pointer-events-none={activeTool === 'cursor' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-none={activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
                 class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature'}
                 class:cursor-text={activeTool === 'text'}
                 class:cursor-copy={activeTool === 'note'}
@@ -1516,6 +1588,20 @@
                           {ann.text}
                         </div>
                       {/if}
+                    </div>
+                  {:else if ann.type === 'edit-text'}
+                    <div
+                      role="presentation"
+                      onpointerdown={(e) => startDragAnnotation(ann, e)}
+                      class={[
+                        'absolute flex items-center px-0.5 leading-none',
+                        activeTool === 'erase'
+                          ? 'pointer-events-auto cursor-pointer hover:outline hover:outline-2 hover:outline-red-500'
+                          : 'pointer-events-none',
+                      ].join(' ')}
+                      style={`left: ${ann.x * 100}%; top: ${ann.y * 100}%; min-width: ${(ann.width ?? 0.1) * 100}%; height: ${(ann.height ?? 0.024) * 100}%; background: ${ann.bgColor ?? '#FFFFFF'}; color: ${ann.color}; font-size: ${(ann.fontSize ?? 12) * (activeTab?.zoom ?? 1)}px; font-weight: ${ann.bold ? 700 : 400};`}
+                    >
+                      {ann.text}
                     </div>
                   {:else if ann.type === 'text'}
                     <div

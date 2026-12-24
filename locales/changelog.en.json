@@ -1,0 +1,74 @@
+[
+  {
+    "version": "0.5.5",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Embedded PDF text editing mode inside the Edit sub-ribbon (click any text line to replace it in place and save cleanly).",
+        "New practical PDF tools: Page Numbers wizard, Crop PDF margins, Grayscale conversion, and 2-Up sheet layout.",
+        "Organize Pages mode with Save button, drag handles, reliable up/down reorder buttons, and a first-time guided spotlight.",
+        "Tools Tour button right below Onboarding Tour inside Settings → General.",
+        "Startup update notification bell and 3-option popup (Install update, Remind in 2 days, Don't remind me) with localized readable changelog."
+      ],
+      "changed": [
+        "Landscape PDFs now auto-fit their full width on open instead of zooming in like portrait pages.",
+        "Cleaner Home Screen footer with underlined developer link.",
+        "Updated all 10 bilingual PDF documentation guides and README for v0.5.5."
+      ],
+      "fixed": [
+        "Ctrl+F search now highlights matched text directly on the page (active match highlighted) and ignores letter case and Turkish I/ı/İ differences."
+      ]
+    }
+  },
+  {
+    "version": "0.5.4",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Custom download-badge Windows installer icon (16×16 to 256×256).",
+        "Clickable drag-and-drop PDF area right below the Open button on the Home Screen.",
+        "SignPath Foundation code signing workflow hook and privacy policy in README.",
+        "Real Windows Task Manager idle RAM comparison (148.8 MB vs. 639.1 MB)."
+      ],
+      "changed": [
+        "Removed the sample PDF button and bottom shortcuts box for a cleaner launch-ready Home Screen."
+      ],
+      "fixed": []
+    }
+  },
+  {
+    "version": "0.5.3",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "One-click in-app update downloader and installer.",
+        "First-run color palette picker with a Settings gear spotlight hint.",
+        "Single-element Eraser tool supporting Ctrl+Z undo."
+      ],
+      "changed": [
+        "Project license switched to GNU GPLv3.",
+        "Updated realistic demo GIF showcasing the 3-mode Shift+I reading filter."
+      ],
+      "fixed": [
+        "Text-selected highlights now stay anchored and cannot be accidentally dragged."
+      ]
+    }
+  },
+  {
+    "version": "0.5.2",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Window-wide native OS drag-and-drop support for opening PDFs in new tabs."
+      ],
+      "changed": [
+        "Minimum 2.0× supersampled page rendering, ±1 adjacent page pre-render buffer, and 96 MB LRU cache.",
+        "Vertical 50%–200% zoom slider is now always visible above the percentage box."
+      ],
+      "fixed": [
+        "Eliminated white flickering during rapid scrolling and annotation dragging.",
+        "Removed the duplicate sidebar toggle above Book Spread."
+      ]
+    }
+  }
+]

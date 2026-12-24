@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookOpen, FileText, RotateCw, Scissors, Trash2 } from 'lucide-svelte';
+  import { ArrowDown, ArrowUp, BookOpen, FileText, GripVertical, RotateCw, Save, Scissors, Trash2 } from 'lucide-svelte';
   import { t } from '../i18n';
   import { ByteBudgetLruCache, releaseCanvasMemory } from '../pdf/lruCache';
   import { renderPageToCanvas, type LoadedPdfDocument } from '../pdf/viewerEngine';
@@ -13,6 +13,8 @@
     currentPage: number;
     outline: OutlineItem[];
     rotationByPage: Record<number, number>;
+    organizeMode?: boolean;
+    onSaveOrganize?: () => void;
     onJumpPage: (page: number) => void;
     onRotatePage: (page: number) => void;
     onDeletePage: (page: number) => void;
@@ -28,6 +30,8 @@
     currentPage,
     outline,
     rotationByPage,
+    organizeMode = false,
+    onSaveOrganize,
     onJumpPage,
     onRotatePage,
     onDeletePage,
@@ -297,6 +301,18 @@
       onscroll={computeVisibleThumbs}
       class="min-h-0 flex-1 overflow-y-auto p-3"
     >
+      {#if organizeMode && pdfDoc}
+        <div class="mb-3 rounded-[2px] border border-accent bg-accent-soft p-2.5 text-[11px] text-ink">
+          <p class="leading-snug">{$t.organizeBanner}</p>
+          <button
+            type="button"
+            onclick={() => onSaveOrganize?.()}
+            class="mt-2 inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-[2px] bg-accent-solid px-2.5 text-[11px] font-semibold text-accent-ink hover:bg-accent-hover"
+          >
+            <Save size={12} /> {$t.save}
+          </button>
+        </div>
+      {/if}
       {#if !pdfDoc}
         <p class="py-8 text-center text-xs text-ink-muted">
           {$t.dropHere}
@@ -335,11 +351,34 @@
 
               <!-- Quick action bar on hover -->
               <div class="mt-1.5 flex w-full items-center justify-between gap-1 text-[11px]">
-                <span class={['tabular-nums font-medium', isCurrent ? 'text-accent' : 'text-ink-muted'].join(' ')}>
+                <span class={['tabular-nums inline-flex items-center gap-1 font-medium', isCurrent ? 'text-accent' : 'text-ink-muted'].join(' ')}>
+                  {#if organizeMode}<GripVertical size={11} class="text-ink-muted" />{/if}
                   {pageNum}
                 </span>
 
-                <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                <div class={['flex items-center gap-0.5 transition-opacity', organizeMode ? 'opacity-100' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'].join(' ')}>
+                  {#if organizeMode}
+                    <button
+                      type="button"
+                      disabled={pageNum <= 1}
+                      onclick={() => onReorderPages(pageNum, pageNum - 1)}
+                      class="inline-flex h-5 w-5 items-center justify-center rounded text-ink hover:bg-subtle disabled:opacity-30"
+                      title="Move up"
+                      aria-label="Move page up"
+                    >
+                      <ArrowUp size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pageNum >= pageCount}
+                      onclick={() => onReorderPages(pageNum, pageNum + 1)}
+                      class="inline-flex h-5 w-5 items-center justify-center rounded text-ink hover:bg-subtle disabled:opacity-30"
+                      title="Move down"
+                      aria-label="Move page down"
+                    >
+                      <ArrowDown size={11} />
+                    </button>
+                  {/if}
                   <button
                     type="button"
                     onclick={() => onRotatePage(pageNum)}

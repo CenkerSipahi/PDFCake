@@ -374,8 +374,8 @@ export async function runPageOcr(
 
 export async function checkForUpdates(): Promise<UpdateInfo> {
   const fallback: UpdateInfo = {
-    currentVersion: '0.5.4',
-    latestVersion: '0.5.4',
+    currentVersion: '0.5.5',
+    latestVersion: '0.5.5',
     hasUpdate: false,
     releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
     releaseNotes: '',
@@ -388,11 +388,11 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const res = await fetch('https://api.github.com/repos/CenkerSipahi/PDFCake/releases/latest');
     if (!res.ok) return { ...fallback, releaseNotes: `GitHub returned HTTP ${res.status}.` };
     const data = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
-    const latest = (data.tag_name ?? '0.5.4').replace(/^[vV]/, '');
+    const latest = (data.tag_name ?? '0.5.5').replace(/^[vV]/, '');
     return {
-      currentVersion: '0.5.4',
+      currentVersion: '0.5.5',
       latestVersion: latest,
-      hasUpdate: latest !== '0.5.4' && latest.localeCompare('0.5.4', undefined, { numeric: true }) > 0,
+      hasUpdate: latest !== '0.5.5' && latest.localeCompare('0.5.5', undefined, { numeric: true }) > 0,
       releaseUrl: data.html_url ?? fallback.releaseUrl,
       releaseNotes: (data.body ?? '').slice(0, 2000),
     };

@@ -4,10 +4,12 @@
 
   interface Props {
     open: boolean;
+    title?: string;
+    body?: string;
     onDismiss: () => void;
   }
 
-  let { open, onDismiss }: Props = $props();
+  let { open, title, body, onDismiss }: Props = $props();
   let rect = $state<{ top: number; left: number; width: number; height: number } | null>(null);
 
   function measure() {
@@ -52,9 +54,9 @@
       >
         <div class="flex items-center gap-2 text-xs font-semibold text-ink">
           <Settings size={14} class="text-accent" />
-          <span>{$t.settingsHintTitle}</span>
+          <span>{title ?? $t.settingsHintTitle}</span>
         </div>
-        <p class="mt-1.5 text-[11px] leading-relaxed text-ink-muted">{$t.settingsHintBody}</p>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-ink-muted">{body ?? $t.settingsHintBody}</p>
         <div class="mt-3 flex justify-end">
           <button
             type="button"
@@ -68,8 +70,8 @@
     {:else}
       <div class="flex h-full w-full items-center justify-center bg-black/50 p-4">
         <div role="dialog" aria-modal="true" class="w-72 rounded-[4px] border border-line bg-surface p-4 shadow-popover">
-          <h3 class="text-xs font-semibold text-ink">{$t.settingsHintTitle}</h3>
-          <p class="mt-1.5 text-[11px] text-ink-muted">{$t.settingsHintBody}</p>
+          <h3 class="text-xs font-semibold text-ink">{title ?? $t.settingsHintTitle}</h3>
+          <p class="mt-1.5 text-[11px] text-ink-muted">{body ?? $t.settingsHintBody}</p>
           <div class="mt-3 flex justify-end">
             <button type="button" onclick={onDismiss} class="h-7 rounded-[2px] bg-accent-solid px-3.5 text-[11px] font-semibold text-accent-ink">
               {$t.gotItBtn}

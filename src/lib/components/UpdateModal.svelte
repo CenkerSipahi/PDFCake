@@ -3,6 +3,7 @@
   import { t } from '../i18n';
   import { checkForUpdates, downloadAndInstallUpdate, isTauri } from '../pdf/bridge';
   import type { UpdateInfo } from '../types';
+  import ChangelogView from './ChangelogView.svelte';
 
   interface Props {
     open: boolean;
@@ -29,8 +30,8 @@
       info = await checkForUpdates();
     } catch (err) {
       info = {
-        currentVersion: '0.5.4',
-        latestVersion: '0.5.4',
+        currentVersion: '0.5.5',
+        latestVersion: '0.5.5',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
@@ -56,22 +57,22 @@
 
 {#if open}
   <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-label={$t.updateTitle} class="w-full max-w-[460px] rounded-[4px] border border-line bg-surface shadow-popover">
+    <div role="dialog" aria-modal="true" aria-label={$t.updateTitle} class="w-full max-w-[500px] rounded-[4px] border border-line bg-surface shadow-popover">
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <span class="text-sm font-semibold text-ink">{$t.updateTitle}</span>
         <button type="button" onclick={onClose} class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted hover:bg-subtle hover:text-ink" aria-label={$t.close}><X size={15} /></button>
       </div>
       <div class="space-y-3 p-4 text-xs">
         <div class="grid grid-cols-2 gap-2 rounded-[2px] border border-line bg-canvas p-3">
-          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.4'}</strong></div>
-          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.4'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.5'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.5'}</strong></div>
         </div>
         {#if info}
           <p class="font-medium text-ink">{info.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>
-          {#if info.releaseNotes}
-            <pre class="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[2px] border border-line bg-canvas p-2.5 font-sans text-[11px] leading-relaxed text-ink-muted">{info.releaseNotes}</pre>
-          {/if}
         {/if}
+        <div class="max-h-56 overflow-y-auto pr-1">
+          <ChangelogView maxEntries={3} />
+        </div>
         {#if installError}
           <p class="rounded-[2px] border border-accent/50 bg-accent-soft p-2 text-[11px] text-ink">{installError}</p>
         {/if}

@@ -3,11 +3,13 @@ import { PDFDocument } from 'pdf-lib';
 import { ByteBudgetLruCache } from '../src/lib/pdf/lruCache';
 import {
   addHeaderFooterToPdf,
+  addPageNumbersToPdf,
   addStyledTextToPdf,
   addWatermarkToPdf,
   compressPdfBytes,
   computeLineDiff,
   createSamplePdf,
+  cropPdfPages,
   extractPdfPages,
   fillFormFields,
   imagesToPdf,
@@ -15,6 +17,7 @@ import {
   inspectFormFields,
   markdownToPdf,
   mergePdfBytes,
+  nupPdfPages,
   parsePageRange,
   readPdfMetadata,
   savePdfWithAnnotations,
@@ -32,6 +35,7 @@ import {
   computeSafeRenderScale,
   MAX_CANVAS_DIM,
   MAX_CANVAS_PIXELS,
+  normalizeSearchText,
 } from '../src/lib/pdf/viewerEngine';
 import type { AnnotationItem } from '../src/lib/types';
 
@@ -388,5 +392,51 @@ describe('computeSafeRenderScale', () => {
     const hugePage = computeSafeRenderScale(2400, 3200, 3.0, 2);
     expect(Math.max(2400 * hugePage, 3200 * hugePage)).toBeLessThanOrEqual(MAX_CANVAS_DIM + 0.5);
     expect(2400 * hugePage * (3200 * hugePage)).toBeLessThanOrEqual(MAX_CANVAS_PIXELS + 1000);
+  });
+});
+
+describe('v0.5.5 search normalization and practical PDF tools', () => {
+  it('matches case-insensitive and Turkish I/i/İ/ı variants reliably', () => {
+    expect(normalizeSearchText('İSTANBUL IŞIK ışık istanbul')).toBe('istanbul isik isik istanbul');
+    expect(normalizeSearchText('PDFCake')).toBe(normalizeSearchText('pdfcake'));
+    expect(normalizeSearchText('Özellikler')).toBe(normalizeSearchText('OZELLIKLER'));
+  });
+
+  it('adds page numbers, crops margins, creates 2-Up sheets, and embeds edit-text replacements', async () => {
+    const sample = await createSamplePdf();
+    const numbered = await addPageNumbersToPdf(sample, {
+      position: 'bottom-center',
+      format: 'n-of-total',
+      startAt: 1,
+      fontSize: 10,
+    });
+    expect(numbered.byteLength).toBeGreaterThan(sample.byteLength);
+
+    const cropped = await cropPdfPages(sample, { top: 20, right: 20, bottom: 20, left: 20 });
+    const croppedDoc = await PDFDocument.load(cropped);
+    expect(croppedDoc.getPageCount()).toBe(4);
+    const origBox = (await PDFDocument.load(sample)).getPage(0).getMediaBox();
+    expect(croppedDoc.getPage(0).getMediaBox().width).toBeCloseTo(origBox.width - 40, 1);
+
+    const twoUp = await nupPdfPages(sample);
+    expect((await PDFDocument.load(twoUp)).getPageCount()).toBe(2);
+
+    const edited = await savePdfWithAnnotations(sample, [
+      {
+        id: 'et-1',
+        page: 1,
+        type: 'edit-text',
+        color: '#1F242D',
+        bgColor: '#FFFFFF',
+        x: 0.1,
+        y: 0.2,
+        width: 0.3,
+        height: 0.03,
+        fontSize: 12,
+        text: 'Updated heading',
+        createdAt: 1,
+      },
+    ]);
+    expect(edited.byteLength).toBeGreaterThan(sample.byteLength);
   });
 });

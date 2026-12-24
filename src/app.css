@@ -118,6 +118,17 @@ body,
   color: transparent;
 }
 
+.pdfcake-text-layer mark.pdfcake-search-mark {
+  background: rgba(250, 204, 21, 0.52);
+  color: transparent;
+  border-radius: 2px;
+}
+
+.pdfcake-text-layer mark.pdfcake-search-mark-active {
+  background: rgba(234, 88, 12, 0.72);
+  outline: 2px solid rgb(var(--color-accent));
+}
+
 .pdfcake-text-layer .endOfContent {
   display: block;
   position: absolute;

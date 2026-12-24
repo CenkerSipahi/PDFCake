@@ -1,0 +1,74 @@
+[
+  {
+    "version": "0.5.5",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Düzenle alt şeridinde gömülü PDF metnini düzenleme modu (mevcut metne tıklayıp yerinde güncelleyin ve kaydedin).",
+        "Yeni pratik PDF araçları: Sayfa Numarası ekleme sihirbazı, Sayfa Kırpma (Crop), Siyah-Beyaz (Gri Tonlama) dönüştürme ve 2-Up sayfa düzeni.",
+        "Sayfaları Organize Et modu: Kaydet düğmesi, sürükleme tutamaçları, yukarı/aşağı taşıma düğmeleri ve ilk kullanımda rehberli tanıtım.",
+        "Ayarlar → Genel altında Uygulama Turu'nun hemen yanına Araçlar Turu düğmesi eklendi.",
+        "Açılışta güncelleme bildirim penceresi (Yükle / 2 gün sonra hatırlat / Hatırlatma) ve üst çubuk bildirim zili eklendi."
+      ],
+      "changed": [
+        "Yatay PDF belgeleri açıldığında artık tamamı ekrana sığacak şekilde otomatik yakınlaştırmayla açılıyor.",
+        "Ana ekran alt bilgisi sadeleştirildi ve geliştirici adına altı çizili GitHub bağlantısı eklendi.",
+        "Türkçe ve İngilizce tüm 10 PDF dokümantasyonu ve README v0.5.5 için yenilendi."
+      ],
+      "fixed": [
+        "Ctrl+F araması artık tıklanan eşleşmeyi sayfa üzerinde doğrudan vurgular ve büyük/küçük harf ile Türkçe I/ı/İ farkını yok sayar."
+      ]
+    }
+  },
+  {
+    "version": "0.5.4",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Özel indirme rozetli Windows yükleyici simgesi (16×16 – 256×256).",
+        "Ana ekranda Aç düğmesinin hemen altına tıklanabilir sürükle-bırak alanı eklendi.",
+        "SignPath Foundation kod imzalama GitHub Actions entegrasyonu ve gizlilik politikası eklendi.",
+        "Gerçek Windows Görev Yöneticisi boşta RAM karşılaştırması (148.8 MB / 639.1 MB)."
+      ],
+      "changed": [
+        "Daha sade bir başlangıç için Örnek PDF aç düğmesi ve alt kısayol kutusu kaldırıldı."
+      ],
+      "fixed": []
+    }
+  },
+  {
+    "version": "0.5.3",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Uygulama içinden tek tıkla güncelleme indirme ve kurma desteği.",
+        "İlk açılışta renk paleti seçici ve Ayarlar dişlisi vurgusu.",
+        "Ctrl+Z destekli tek öğeli Silgi aracı."
+      ],
+      "changed": [
+        "Proje lisansı GNU GPLv3 olarak güncellendi.",
+        "3 modlu Shift+I göz koruma filtresini gösteren gerçekçi demo GIF yenilendi."
+      ],
+      "fixed": [
+        "Metin seçerek yapılan vurgular artık sabitleniyor ve yanlışlıkla sürüklenmiyor."
+      ]
+    }
+  },
+  {
+    "version": "0.5.2",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Pencerenin herhangi bir yerine PDF sürükleyip bırakarak yeni sekmede açma."
+      ],
+      "changed": [
+        "Minimum 2.0× net çizim, ±1 sayfa ön çizim tamponu ve 96 MB önbellek.",
+        "Dikey %50–%200 zoom kaydırıcısı artık her zaman görünür."
+      ],
+      "fixed": [
+        "Hızlı kaydırma ve öğe taşıma sırasındaki beyaz titreme giderildi.",
+        "Çift sayfa düğmesinin üstündeki mükerrer kenar çubuğu düğmesi kaldırıldı."
+      ]
+    }
+  }
+]

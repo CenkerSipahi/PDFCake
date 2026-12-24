@@ -16,12 +16,15 @@
   import Sidebar from './lib/components/Sidebar.svelte';
   import SignatureModal from './lib/components/SignatureModal.svelte';
   import SignCertModal from './lib/components/SignCertModal.svelte';
+  import ToolTourOverlay from './lib/components/ToolTourOverlay.svelte';
   import TopBar from './lib/components/TopBar.svelte';
   import UpdateModal from './lib/components/UpdateModal.svelte';
+  import UpdateNotificationModal from './lib/components/UpdateNotificationModal.svelte';
   import WalkthroughOverlay from './lib/components/WalkthroughOverlay.svelte';
   import { initLanguage, setLanguage, t, toggleLanguage } from './lib/i18n';
   import {
     applyAnnotations,
+    checkForUpdates,
     getInitialLanguage,
     getStartupFiles,
     isTauri,
@@ -59,6 +62,7 @@
     ReadingFilter,
     RecentFileEntry,
     ThemeMode,
+    UpdateInfo,
   } from './lib/types';
 
   function readInitialTheme(): ThemeMode {
@@ -97,11 +101,78 @@
 
   const WALKTHROUGH_KEY = 'pdfcake_walkthrough_done';
   const PALETTE_ONBOARD_KEY = 'pdfcake_palette_onboarded';
+  const ORGANIZE_TOUR_KEY = 'pdfcake_organize_tour_done';
+  const UPDATE_SNOOZE_KEY = 'pdfcake_update_snooze_until';
+  const UPDATE_DISMISS_KEY = 'pdfcake_update_dismissed_ver';
 
   let languageSetupOpen = $state(false);
   let paletteSetupOpen = $state(false);
   let settingsHintOpen = $state(false);
+  let settingsHintCustom = $state<{ title?: string; body?: string }>({});
   let walkthroughOpen = $state(false);
+  let organizeMode = $state(false);
+  let toolTourOpen = $state(false);
+  let toolTourMode = $state<'organize' | 'full'>('full');
+  let availableUpdate = $state<UpdateInfo | null>(null);
+  let updateNoticeOpen = $state(false);
+
+  function handleToggleOrganizeMode() {
+    organizeMode = !organizeMode;
+    if (organizeMode) {
+      sidebarOpen = true;
+      try {
+        if (localStorage.getItem(ORGANIZE_TOUR_KEY) !== '1') {
+          localStorage.setItem(ORGANIZE_TOUR_KEY, '1');
+          toolTourMode = 'organize';
+          setTimeout(() => {
+            toolTourOpen = true;
+          }, 80);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function handleStartToolsTour() {
+    if (tabs.length === 0) {
+      showStatus($t.noRecentFiles, true);
+      return;
+    }
+    showingHome = false;
+    sidebarOpen = true;
+    toolTourMode = 'full';
+    setTimeout(() => {
+      toolTourOpen = true;
+    }, 80);
+  }
+
+  function handleRemindUpdateLater() {
+    updateNoticeOpen = false;
+    try {
+      localStorage.setItem(UPDATE_SNOOZE_KEY, String(Date.now() + 2 * 24 * 60 * 60 * 1000));
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleDontRemindUpdate() {
+    updateNoticeOpen = false;
+    if (availableUpdate) {
+      try {
+        localStorage.setItem(UPDATE_DISMISS_KEY, availableUpdate.latestVersion);
+      } catch {
+        // ignore
+      }
+    }
+    settingsHintCustom = {
+      title: $t.updateSettingsHintTitle,
+      body: $t.updateSettingsHintBody,
+    };
+    setTimeout(() => {
+      settingsHintOpen = true;
+    }, 100);
+  }
 
   function shouldShowPaletteSetup(): boolean {
     try {
@@ -119,6 +190,7 @@
       // ignore
     }
     setTimeout(() => {
+      settingsHintCustom = {};
       settingsHintOpen = true;
     }, 100);
   }
@@ -217,6 +289,27 @@
       } else if (shouldShowPaletteSetup()) {
         paletteSetupOpen = true;
       }
+
+      // Background update check (shows bell dot & optional startup popup)
+      void checkForUpdates()
+        .then((info) => {
+          if (!info.hasUpdate) return;
+          availableUpdate = info;
+          try {
+            const dismissedVer = localStorage.getItem(UPDATE_DISMISS_KEY);
+            const snoozeUntil = Number(localStorage.getItem(UPDATE_SNOOZE_KEY) || '0');
+            if (dismissedVer === info.latestVersion) return;
+            if (Date.now() < snoozeUntil) return;
+          } catch {
+            // ignore
+          }
+          if (!languageSetupOpen && !paletteSetupOpen) {
+            updateNoticeOpen = true;
+          }
+        })
+        .catch(() => {
+          // silent offline ignore
+        });
       // Stay on Home Screen on startup unless a PDF was opened via file association!
     })();
   });
@@ -382,6 +475,18 @@
       throw err;
     }
 
+    // Landscape auto-fit: ensure landscape pages fit cleanly on screen instead of zooming in
+    let initialZoom = 1;
+    try {
+      const dims = await getPageDimensions(doc, 1);
+      if (dims.width > dims.height) {
+        const availW = viewportRef?.getContainerWidth() ?? Math.max(540, window.innerWidth - 360);
+        initialZoom = Number(Math.min(1, Math.max(0.45, availW / Math.max(1, dims.width))).toFixed(2));
+      }
+    } catch {
+      initialZoom = 1;
+    }
+
     const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const newTab: PdfTab = {
       id,
@@ -390,7 +495,7 @@
       bytes,
       pageCount: doc.numPages,
       currentPage: 1,
-      zoom: 1,
+      zoom: initialZoom,
       dirty: false,
       annotations: [],
       rotationByPage: {},
@@ -1193,6 +1298,8 @@
     {readingFilter}
     {sidebarOpen}
     {editRibbonOpen}
+    {organizeMode}
+    updateAvailable={Boolean(availableUpdate?.hasUpdate)}
     {saving}
     {canUndo}
     {canRedo}
@@ -1202,6 +1309,15 @@
     onGoHome={() => (showingHome = true)}
     onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
     onToggleEditRibbon={() => (editRibbonOpen = !editRibbonOpen)}
+    onToggleOrganizeMode={handleToggleOrganizeMode}
+    onEditPdfText={() => {
+      activeTool = activeTool === 'edit-text' ? 'cursor' : 'edit-text';
+      showingHome = false;
+    }}
+    onOpenUpdateNotice={() => {
+      if (availableUpdate?.hasUpdate) updateNoticeOpen = true;
+      else updateOpen = true;
+    }}
     onEditFontSizeChange={(s) => (editFontSize = Math.min(72, Math.max(8, s)))}
     onEditBoldToggle={() => (editBold = !editBold)}
     onEditColorChange={(c) => (editColor = c)}
@@ -1247,6 +1363,8 @@
         currentPage={activeTab?.currentPage ?? 1}
         outline={activeOutline}
         rotationByPage={activeTab?.rotationByPage ?? {}}
+        {organizeMode}
+        onSaveOrganize={() => void handleSave(false)}
         onJumpPage={handleJumpPage}
         onRotatePage={handleRotatePage}
         onDeletePage={handleDeletePage}
@@ -1435,7 +1553,22 @@
     onSelectPalette={handleSelectPalette}
     onToggleGapless={() => (gapless = !gapless)}
     onStartTour={() => void handleStartTourManually()}
+    onStartToolsTour={handleStartToolsTour}
     onStatus={showStatus}
+  />
+
+  <UpdateNotificationModal
+    open={updateNoticeOpen}
+    info={availableUpdate}
+    onRemindLater={handleRemindUpdateLater}
+    onDontRemind={handleDontRemindUpdate}
+    onClose={() => (updateNoticeOpen = false)}
+  />
+
+  <ToolTourOverlay
+    open={toolTourOpen}
+    mode={toolTourMode}
+    onFinish={() => (toolTourOpen = false)}
   />
 
   <LanguageSetupModal
@@ -1454,6 +1587,8 @@
 
   <SettingsHintOverlay
     open={settingsHintOpen}
+    title={settingsHintCustom.title}
+    body={settingsHintCustom.body}
     onDismiss={() => (settingsHintOpen = false)}
   />
 

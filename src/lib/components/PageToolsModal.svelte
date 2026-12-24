@@ -2,9 +2,12 @@
   import {
     ArrowDown,
     ArrowUp,
+    Crop,
     FileArchive,
+    Hash,
     Image,
     Layers,
+    LayoutGrid,
     Plus,
     Scissors,
     Trash2,
@@ -22,7 +25,7 @@
   import { exportPageToImageBlob, type LoadedPdfDocument } from '../pdf/viewerEngine';
   import type { CompressProfile, CompressResult, PdfTab } from '../types';
 
-  export type ToolsTab = 'merge' | 'split' | 'compress' | 'export';
+  export type ToolsTab = 'merge' | 'split' | 'compress' | 'export' | 'numbers' | 'crop' | 'layout';
 
   interface Props {
     open: boolean;
@@ -69,6 +72,118 @@
   // Compress state
   let compressProfile = $state<CompressProfile>('balanced');
   let compressStats = $state<CompressResult | null>(null);
+
+  // Page numbers state
+  let numPosition = $state<'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-center' | 'top-right'>('bottom-center');
+  let numFormat = $state<'n' | 'n-of-total' | 'page-n'>('n-of-total');
+  let numStartAt = $state(1);
+  let numFontSize = $state(10);
+
+  // Crop state (points trimmed per edge)
+  let cropTop = $state(24);
+  let cropRight = $state(24);
+  let cropBottom = $state(24);
+  let cropLeft = $state(24);
+  let cropRange = $state('');
+
+  async function runPageNumbers() {
+    if (!activeTab) return;
+    busy = true;
+    errorMsg = '';
+    try {
+      const { addPageNumbersToPdf } = await import('../pdf/webOps');
+      const next = await addPageNumbersToPdf(activeTab.bytes, {
+        position: numPosition,
+        format: numFormat,
+        startAt: numStartAt,
+        fontSize: numFontSize,
+      });
+      const stem = activeTab.title.replace(/\.pdf$/i, '');
+      onOpenExtractedTab(`${stem}-numbered.pdf`, next);
+      onStatus($t.statusNumbered);
+      onClose();
+    } catch (err) {
+      errorMsg = String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function runCropPages() {
+    if (!activeTab) return;
+    busy = true;
+    errorMsg = '';
+    try {
+      const { cropPdfPages } = await import('../pdf/webOps');
+      const next = await cropPdfPages(activeTab.bytes, {
+        top: cropTop,
+        right: cropRight,
+        bottom: cropBottom,
+        left: cropLeft,
+        pageRange: cropRange,
+      });
+      const stem = activeTab.title.replace(/\.pdf$/i, '');
+      onOpenExtractedTab(`${stem}-cropped.pdf`, next);
+      onStatus($t.statusCropped);
+      onClose();
+    } catch (err) {
+      errorMsg = String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function runGrayscale() {
+    if (!activeTab || !pdfDoc) return;
+    busy = true;
+    errorMsg = '';
+    try {
+      const { convertPdfToGrayscale } = await import('../pdf/webOps');
+      const next = await convertPdfToGrayscale(activeTab.pageCount, async (pageNum) => {
+        const blob = await exportPageToImageBlob(pdfDoc!, pageNum, 'png', 2, activeTab!.rotationByPage[pageNum] ?? 0);
+        const bmp = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = bmp.width;
+        canvas.height = bmp.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.filter = 'grayscale(100%)';
+        ctx.drawImage(bmp, 0, 0);
+        bmp.close();
+        const grayBlob = await new Promise<Blob>((res, rej) =>
+          canvas.toBlob((b) => (b ? res(b) : rej(new Error('Grayscale PNG failed'))), 'image/png'),
+        );
+        canvas.width = 0;
+        canvas.height = 0;
+        return new Uint8Array(await grayBlob.arrayBuffer());
+      });
+      const stem = activeTab.title.replace(/\.pdf$/i, '');
+      onOpenExtractedTab(`${stem}-grayscale.pdf`, next);
+      onStatus($t.statusGrayscale);
+      onClose();
+    } catch (err) {
+      errorMsg = String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function runTwoUp() {
+    if (!activeTab) return;
+    busy = true;
+    errorMsg = '';
+    try {
+      const { nupPdfPages } = await import('../pdf/webOps');
+      const next = await nupPdfPages(activeTab.bytes);
+      const stem = activeTab.title.replace(/\.pdf$/i, '');
+      onOpenExtractedTab(`${stem}-2up.pdf`, next);
+      onStatus($t.statusTwoUp);
+      onClose();
+    } catch (err) {
+      errorMsg = String(err);
+    } finally {
+      busy = false;
+    }
+  }
 
   $effect(() => {
     if (open) {
@@ -278,7 +393,7 @@
       </div>
 
       <!-- Tabs -->
-      <div class="flex border-b border-line bg-canvas px-4 pt-2">
+      <div class="flex overflow-x-auto border-b border-line bg-canvas px-4 pt-2 [scrollbar-width:none]">
         <button
           type="button"
           onclick={() => {
@@ -333,7 +448,7 @@
             currentTab = 'export';
             errorMsg = '';
           }}
-          class="flex items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors disabled:opacity-40"
+          class="flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors disabled:opacity-40"
           class:border-accent={currentTab === 'export'}
           class:text-ink={currentTab === 'export'}
           class:border-transparent={currentTab !== 'export'}
@@ -341,6 +456,33 @@
         >
           <Image size={13} strokeWidth={1.75} />
           {$t.tabExport}
+        </button>
+        <button
+          type="button"
+          disabled={!activeTab}
+          onclick={() => { currentTab = 'numbers'; errorMsg = ''; }}
+          class={['flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors disabled:opacity-40', currentTab === 'numbers' ? 'border-accent text-ink' : 'border-transparent text-ink-muted'].join(' ')}
+        >
+          <Hash size={13} strokeWidth={1.75} />
+          {$t.tabNumbers}
+        </button>
+        <button
+          type="button"
+          disabled={!activeTab}
+          onclick={() => { currentTab = 'crop'; errorMsg = ''; }}
+          class={['flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors disabled:opacity-40', currentTab === 'crop' ? 'border-accent text-ink' : 'border-transparent text-ink-muted'].join(' ')}
+        >
+          <Crop size={13} strokeWidth={1.75} />
+          {$t.tabCrop}
+        </button>
+        <button
+          type="button"
+          disabled={!activeTab}
+          onclick={() => { currentTab = 'layout'; errorMsg = ''; }}
+          class={['flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors disabled:opacity-40', currentTab === 'layout' ? 'border-accent text-ink' : 'border-transparent text-ink-muted'].join(' ')}
+        >
+          <LayoutGrid size={13} strokeWidth={1.75} />
+          {$t.tabLayout}
         </button>
       </div>
 
@@ -615,6 +757,77 @@
             >
               {busy ? $t.loading : $t.exportButton}
             </button>
+          </div>
+        {:else if currentTab === 'numbers'}
+          <p class="mb-3 text-xs text-ink-muted">{$t.numbersDesc}</p>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <label class="block">
+              <span class="mb-1 block font-medium text-ink">{$t.positionLabel}</span>
+              <select bind:value={numPosition} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink">
+                <option value="bottom-center">Bottom center</option>
+                <option value="bottom-right">Bottom right</option>
+                <option value="bottom-left">Bottom left</option>
+                <option value="top-center">Top center</option>
+                <option value="top-right">Top right</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="mb-1 block font-medium text-ink">{$t.formatLabel}</span>
+              <select bind:value={numFormat} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink">
+                <option value="n-of-total">1 / N</option>
+                <option value="n">1, 2, 3...</option>
+                <option value="page-n">Page 1</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="mb-1 block font-medium text-ink">{$t.startAtLabel}</span>
+              <input type="number" min="1" bind:value={numStartAt} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink" />
+            </label>
+            <label class="block">
+              <span class="mb-1 block font-medium text-ink">Font size (pt)</span>
+              <input type="number" min="7" max="36" bind:value={numFontSize} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink" />
+            </label>
+          </div>
+          <div class="mt-5 flex justify-end gap-2">
+            <button type="button" onclick={onClose} class="h-8 rounded-[2px] border border-line px-3 text-xs text-ink-muted hover:bg-subtle">{$t.cancel}</button>
+            <button type="button" disabled={busy} onclick={() => void runPageNumbers()} class="h-8 rounded-[2px] bg-accent-solid px-4 text-xs font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50">{busy ? $t.loading : $t.applyBtn}</button>
+          </div>
+        {:else if currentTab === 'crop'}
+          <p class="mb-3 text-xs text-ink-muted">{$t.cropDesc}</p>
+          <div class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+            <label class="block"><span class="mb-1 block text-ink">Top (pt)</span><input type="number" min="0" bind:value={cropTop} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink" /></label>
+            <label class="block"><span class="mb-1 block text-ink">Right (pt)</span><input type="number" min="0" bind:value={cropRight} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink" /></label>
+            <label class="block"><span class="mb-1 block text-ink">Bottom (pt)</span><input type="number" min="0" bind:value={cropBottom} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink" /></label>
+            <label class="block"><span class="mb-1 block text-ink">Left (pt)</span><input type="number" min="0" bind:value={cropLeft} class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink" /></label>
+          </div>
+          <label class="mt-3 block text-xs">
+            <span class="mb-1 block text-ink">Pages (blank = all, e.g. 1-3, 5)</span>
+            <input type="text" bind:value={cropRange} placeholder="All pages" class="h-9 w-full rounded-[2px] border border-line bg-canvas px-2 text-ink" />
+          </label>
+          <div class="mt-5 flex justify-end gap-2">
+            <button type="button" onclick={onClose} class="h-8 rounded-[2px] border border-line px-3 text-xs text-ink-muted hover:bg-subtle">{$t.cancel}</button>
+            <button type="button" disabled={busy} onclick={() => void runCropPages()} class="h-8 rounded-[2px] bg-accent-solid px-4 text-xs font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50">{busy ? $t.loading : $t.applyBtn}</button>
+          </div>
+        {:else if currentTab === 'layout'}
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="flex flex-col justify-between rounded-[2px] border border-line bg-canvas p-3.5 text-xs">
+              <div>
+                <h4 class="font-semibold text-ink">{$t.grayscaleBtn}</h4>
+                <p class="mt-1 text-ink-muted">{$t.grayscaleDesc}</p>
+              </div>
+              <button type="button" disabled={busy} onclick={() => void runGrayscale()} class="mt-3 h-8 rounded-[2px] bg-accent-solid px-3 font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50">
+                {busy ? $t.loading : $t.grayscaleBtn}
+              </button>
+            </div>
+            <div class="flex flex-col justify-between rounded-[2px] border border-line bg-canvas p-3.5 text-xs">
+              <div>
+                <h4 class="font-semibold text-ink">{$t.twoUpBtn}</h4>
+                <p class="mt-1 text-ink-muted">{$t.twoUpDesc}</p>
+              </div>
+              <button type="button" disabled={busy} onclick={() => void runTwoUp()} class="mt-3 h-8 rounded-[2px] bg-accent-solid px-3 font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-50">
+                {busy ? $t.loading : $t.twoUpBtn}
+              </button>
+            </div>
           </div>
         {/if}
       </div>

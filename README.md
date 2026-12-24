@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3 License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.5.4-1F242D.svg" alt="Version 0.5.4" />
+  <img src="https://img.shields.io/badge/Version-0.5.5-1F242D.svg" alt="Version 0.5.5" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -74,7 +74,11 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 - **Eye-Comfort Reading Filter (`Shift+I` — 3 Modes):** PDFCake's signature feature for comfortable long-session reading — press **`Shift+I`** (or click the eye icon) to cycle smoothly between **Original**, **Warm Sepia**, and **Soft Invert** without altering the underlying PDF. Reduces glare and eye strain during day or night reading!
 - **Slate Dark Mode & 4 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of four palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*); change anytime in **Settings → Customization**.
 - **Single-Element Eraser & Locked Text Highlights:** Text-selected highlights stay anchored in place so you never accidentally drag them. Use the new **Eraser** tool on the left rail to delete only the exact highlight, note, drawing, text, or signature you left-click (undoable with `Ctrl+Z`).
-- **In-App 1-Click Update Installer:** Check for updates inside **Settings** or **Menu → Check for updates**, inspect real `CHANGELOG.md` release notes, and click **Download & update** to fetch and launch the matching OS installer directly.
+- **In-App 1-Click Update Installer & Smart Notifications:** Notification bell in the titlebar and a 3-option startup update popup (*Install update*, *Remind in 2 days*, *Don't remind me*) with a clean, localized changelog (`locales/changelog.{en,tr}.json`).
+- **Embedded PDF Text Editing & Organize Pages Mode:** Click **Edit PDF text** in the Edit sub-ribbon to replace embedded lines in place, or switch to **Organize** mode to reorder pages via drag-and-drop or up/down buttons with a dedicated **Save** action and replayable **Tools Tour** (Settings → General).
+- **Practical PDF Tools:** Merge, split, compress, export images, **Page Numbers**, **Crop margins**, **Grayscale**, and **2-Up sheet layout** — all 100% local.
+- **Turkish-Safe `Ctrl+F` Search Highlighting:** Case-insensitive and Turkish `İ`/`I`/`ı`/`i` tolerant matching with direct yellow/orange highlights on the PDF text layer.
+- **Landscape Auto-Fit:** Landscape PDFs automatically zoom to fit their full width on open.
 - **Single-Instance IPC & Window-Wide Drag-and-Drop:** Opening a PDF via Windows **"Open With"** or dropping a `.pdf` anywhere onto the window opens it immediately in a **new tab** inside your existing running instance (`tauri-plugin-single-instance` + native OS `onDragDropEvent`).
 - **Crisp 2× Rendering & Zero-Flicker Scroll Buffer:** Double-buffered offscreen rendering with a minimum `2.0×` supersampling floor (`MAX_VIEWPORT_DPR = 2.5`, `MAX_CANVAS_PIXELS = 16M`), `±1` adjacent page pre-rendering, a `96 MB` LRU canvas cache, and `600ms` off-screen eviction debounce keep pages razor-sharp and flicker-free during rapid scrolling or annotation dragging.
 - **Docked Non-Overlapping Workspace:** Left quick-tools rail and right utility rail sit in docked flex columns that never cover PDF pages, with an always-visible vertical `50%–200%` zoom slider and a **Gapless (Comic)** reading mode toggle.
@@ -262,7 +266,7 @@ PDFCake follows a strict **Version & Release Preservation Policy** so users and 
 
 ## Code Signing Policy & Privacy
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). *(Application submitted — currently pending SignPath Foundation approval.)*
 
 - **Maintainer / Committers & Reviewers:** [Cenker Sipahi](https://github.com/CenkerSipahi) (sole project owner and release approver).
 - **Development Transparency:** PDFCake is built with AI-assisted development tooling; every change, release artifact, and dependency is reviewed, tested, and approved by the maintainer before publication.

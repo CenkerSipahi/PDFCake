@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    Bell,
     Eye,
     FileEdit,
     FileSignature,
@@ -46,6 +47,8 @@
     readingFilter: ReadingFilter;
     sidebarOpen?: boolean;
     editRibbonOpen?: boolean;
+    organizeMode?: boolean;
+    updateAvailable?: boolean;
     saving?: boolean;
     canUndo?: boolean;
     canRedo?: boolean;
@@ -55,6 +58,9 @@
     onGoHome: () => void;
     onToggleSidebar: () => void;
     onToggleEditRibbon: () => void;
+    onToggleOrganizeMode?: () => void;
+    onEditPdfText?: () => void;
+    onOpenUpdateNotice?: () => void;
     onEditFontSizeChange: (size: number) => void;
     onEditBoldToggle: () => void;
     onEditColorChange: (color: string) => void;
@@ -95,6 +101,8 @@
     readingFilter,
     sidebarOpen = true,
     editRibbonOpen = false,
+    organizeMode = false,
+    updateAvailable = false,
     saving = false,
     canUndo = false,
     canRedo = false,
@@ -104,6 +112,9 @@
     onGoHome,
     onToggleSidebar,
     onToggleEditRibbon,
+    onToggleOrganizeMode,
+    onEditPdfText,
+    onOpenUpdateNotice,
     onEditFontSizeChange,
     onEditBoldToggle,
     onEditColorChange,
@@ -401,6 +412,19 @@
 
       <button
         type="button"
+        onclick={onOpenUpdateNotice}
+        class="relative inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+        title={$t.updatesTab}
+        aria-label={$t.updatesTab}
+      >
+        <Bell size={13} strokeWidth={1.8} />
+        {#if updateAvailable}
+          <span class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent"></span>
+        {/if}
+      </button>
+
+      <button
+        type="button"
         data-tour="settings-btn"
         onclick={onOpenSettings}
         class="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
@@ -467,6 +491,7 @@
 
       <button
         type="button"
+        data-tour="all-tools-btn"
         onclick={() => onOpenTools('merge')}
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[2px] px-2.5 text-xs font-medium text-ink transition-colors hover:bg-subtle"
       >
@@ -475,6 +500,19 @@
       </button>
       <button
         type="button"
+        data-tour="organize-btn"
+        onclick={() => onToggleOrganizeMode?.()}
+        class={[
+          'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[2px] px-2.5 text-xs font-medium transition-colors',
+          organizeMode ? 'bg-accent-solid text-accent-ink' : 'text-ink-muted hover:bg-subtle hover:text-ink',
+        ].join(' ')}
+      >
+        <Layers3 size={13} strokeWidth={1.8} />
+        <span>{$t.ribbonOrganize}</span>
+      </button>
+      <button
+        type="button"
+        data-tour="edit-ribbon-btn"
         onclick={onToggleEditRibbon}
         class={[
           'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[2px] px-2.5 text-xs font-medium transition-colors',
@@ -665,6 +703,7 @@
         aria-label={$t.colorLabel}
       />
       <div class="h-4 w-px bg-line"></div>
+      <button type="button" onclick={() => onEditPdfText?.()} class="h-7 rounded-[2px] border border-accent bg-accent-soft px-2.5 font-medium text-ink hover:bg-surface">{$t.editPdfTextBtn}</button>
       <button type="button" onclick={() => onQuickTool('text')} class="h-7 rounded-[2px] border border-line bg-surface px-2.5 text-ink hover:bg-canvas">+ Text</button>
       <button type="button" onclick={() => onQuickTool('note')} class="h-7 rounded-[2px] border border-line bg-surface px-2.5 text-ink hover:bg-canvas">+ Note</button>
       <button type="button" onclick={onOpenWatermark} class="h-7 rounded-[2px] border border-accent bg-accent-soft px-2.5 font-medium text-ink hover:bg-surface">{$t.editWatermark}</button>

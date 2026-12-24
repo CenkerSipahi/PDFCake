@@ -11,12 +11,14 @@
     Settings,
     Sparkles,
     Sun,
+    Wrench,
     X,
   } from 'lucide-svelte';
   import { applyDownloadedPack, lang, setLanguage, t } from '../i18n';
   import { checkForUpdates, downloadAndInstallUpdate, downloadLanguagePack, isTauri, listInstalledLanguages } from '../pdf/bridge';
   import { PALETTES, type PaletteId } from '../theme';
   import type { Language, ThemeMode, UpdateInfo } from '../types';
+  import ChangelogView from './ChangelogView.svelte';
 
   interface Props {
     open: boolean;
@@ -28,6 +30,7 @@
     onSelectPalette: (id: PaletteId) => void;
     onToggleGapless: () => void;
     onStartTour: () => void;
+    onStartToolsTour?: () => void;
     onStatus: (message: string, isError?: boolean) => void;
   }
 
@@ -41,6 +44,7 @@
     onSelectPalette,
     onToggleGapless,
     onStartTour,
+    onStartToolsTour,
     onStatus,
   }: Props = $props();
 
@@ -88,8 +92,8 @@
       updateInfo = await checkForUpdates();
     } catch (err) {
       updateInfo = {
-        currentVersion: '0.5.4',
-        latestVersion: '0.5.4',
+        currentVersion: '0.5.5',
+        latestVersion: '0.5.5',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
@@ -210,6 +214,23 @@
                   {$t.guidedTour}
                 </button>
               </div>
+
+              {#if onStartToolsTour}
+                <div class="flex items-center justify-between border border-line bg-canvas px-3 py-2.5">
+                  <span class="font-medium text-ink">{$t.toolsTourTitle}</span>
+                  <button
+                    type="button"
+                    onclick={() => {
+                      onClose();
+                      onStartToolsTour();
+                    }}
+                    class="inline-flex h-7 items-center gap-1.5 rounded-[2px] border border-line bg-surface px-3 font-medium text-ink hover:bg-subtle"
+                  >
+                    <Wrench size={13} class="text-accent" />
+                    {$t.toolsTourBtn}
+                  </button>
+                </div>
+              {/if}
             </div>
           {:else if activeSection === 'customization'}
             <h3 class="text-sm font-semibold text-ink">{$t.customizationTab}</h3>
@@ -326,16 +347,15 @@
           {:else}
             <h3 class="text-sm font-semibold text-ink">{$t.updatesTab}</h3>
             <div class="mt-4 grid grid-cols-2 gap-2 border border-line bg-canvas p-3">
-              <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{updateInfo?.currentVersion ?? '0.5.4'}</strong></div>
-              <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{updateInfo?.latestVersion ?? '0.5.4'}</strong></div>
+              <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{updateInfo?.currentVersion ?? '0.5.5'}</strong></div>
+              <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{updateInfo?.latestVersion ?? '0.5.5'}</strong></div>
             </div>
             {#if updateInfo}
               <p class="mt-3 font-medium text-ink">{updateInfo.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>
-              {#if updateInfo.releaseNotes}
-                <h4 class="mt-3 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Changelog</h4>
-                <pre class="mt-1 max-h-44 overflow-y-auto whitespace-pre-wrap border border-line bg-canvas p-3 font-sans text-[11px] leading-relaxed text-ink-muted">{updateInfo.releaseNotes}</pre>
-              {/if}
             {/if}
+            <div class="mt-3 max-h-56 overflow-y-auto pr-1">
+              <ChangelogView maxEntries={3} />
+            </div>
             <div class="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -371,7 +391,7 @@
 
       <!-- Footer with Copyright -->
       <div class="flex h-10 shrink-0 items-center justify-between border-t border-line bg-canvas px-4 text-[11px] text-ink-muted">
-        <span>{$t.copyrightNotice}</span>
+        <span>© 2026 <a href="https://github.com/CenkerSipahi/" target="_blank" rel="noreferrer" class="underline hover:opacity-80">Cenker Sipahi</a> · PDFCake</span>
         <button
           type="button"
           onclick={onClose}

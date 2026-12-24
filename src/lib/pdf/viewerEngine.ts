@@ -252,11 +252,23 @@ export async function extractOutline(doc: LoadedPdfDocument): Promise<OutlineIte
   }
 }
 
+/**
+ * Normalizes text for case-insensitive and Turkish-aware substring matching
+ * (handles İ/I/ı/i and combining accents cleanly).
+ */
+export function normalizeSearchText(raw: string): string {
+  return raw
+    .toLocaleLowerCase('tr')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ı/g, 'i');
+}
+
 export async function searchPdfText(
   doc: LoadedPdfDocument,
   query: string,
 ): Promise<SearchMatch[]> {
-  const needle = query.trim().toLowerCase();
+  const needle = normalizeSearchText(query.trim());
   if (!needle) return [];
 
   const matches: SearchMatch[] = [];
@@ -267,7 +279,7 @@ export async function searchPdfText(
       .map((item) => ('str' in item ? item.str : ''))
       .join(' ')
       .replace(/\s+/g, ' ');
-    const lower = text.toLowerCase();
+    const lower = normalizeSearchText(text);
 
     let pos = 0;
     let indexInPage = 0;
@@ -285,6 +297,70 @@ export async function searchPdfText(
     }
   }
   return matches;
+}
+
+/**
+ * Highlights all case-insensitive / Turkish-aware matches inside a rendered PDF.js text layer.
+ * Marks the active match index with `pdfcake-search-mark-active` and scrolls it into view.
+ */
+export function highlightSearchInTextLayer(
+  container: HTMLDivElement,
+  query: string,
+  activeIndexInPage = -1,
+): void {
+  // Unwrap previous marks first
+  const existing = container.querySelectorAll('mark.pdfcake-search-mark');
+  for (const mark of existing) {
+    const parent = mark.parentNode;
+    if (!parent) continue;
+    parent.replaceChild(document.createTextNode(mark.textContent ?? ''), mark);
+    parent.normalize();
+  }
+
+  const needle = normalizeSearchText(query.trim());
+  if (!needle) return;
+
+  let matchCounter = 0;
+  let activeMark: HTMLElement | null = null;
+  const spans = container.querySelectorAll('span');
+
+  for (const span of spans) {
+    const raw = span.textContent ?? '';
+    if (!raw) continue;
+    const norm = normalizeSearchText(raw);
+    if (!norm.includes(needle)) continue;
+
+    // Build mapping from normalized index back to original string index (1-to-1 for most chars)
+    const frag = document.createDocumentFragment();
+    let cursor = 0;
+    while (cursor < raw.length) {
+      const idx = norm.indexOf(needle, cursor);
+      if (idx === -1) {
+        frag.appendChild(document.createTextNode(raw.slice(cursor)));
+        break;
+      }
+      if (idx > cursor) {
+        frag.appendChild(document.createTextNode(raw.slice(cursor, idx)));
+      }
+      const end = Math.min(raw.length, idx + needle.length);
+      const mark = document.createElement('mark');
+      mark.className = 'pdfcake-search-mark';
+      if (matchCounter === activeIndexInPage) {
+        mark.classList.add('pdfcake-search-mark-active');
+        activeMark = mark;
+      }
+      mark.textContent = raw.slice(idx, end);
+      frag.appendChild(mark);
+      matchCounter += 1;
+      cursor = end;
+    }
+    span.textContent = '';
+    span.appendChild(frag);
+  }
+
+  if (activeMark) {
+    activeMark.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  }
 }
 
 const MAX_EXPORT_DIMENSION = 4096;

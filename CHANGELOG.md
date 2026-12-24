@@ -17,6 +17,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.5] - 2026-12-24
+
+### Added
+
+- **Embedded PDF Text Editing (`edit-text`):** Click **Edit PDF text** in the Edit sub-ribbon and click any line on a PDF page to cover and replace it in place, saved permanently via `pdf-lib`.
+- **Practical PDF Tools (`PageToolsModal.svelte`, `webOps.ts`):** Added **Page Numbers**, **Crop PDF margins**, **Grayscale conversion**, and **2-Up A4 landscape layout**.
+- **Organize Pages Mode & Tools Tour (`Sidebar.svelte`, `ToolTourOverlay.svelte`):** Added an **Organize** ribbon mode with a **Save** button, drag handles, reliable up/down reorder buttons, a first-time spotlight, and a **Tools tour** button inside Settings → General.
+- **Update Notification Bell & Localized Structured Changelog (`UpdateNotificationModal.svelte`, `ChangelogView.svelte`, `locales/changelog.{en,tr}.json`):** Startup popup offers *Install update*, *Remind in 2 days*, or *Don't remind me* (pointing to Settings), and renders clean bilingual changelog cards instead of raw Markdown.
+
+### Changed
+
+- **Landscape Auto-Fit (`App.svelte`):** Landscape PDFs now calculate initial zoom so the entire page width fits cleanly when opened.
+- **Clean Home Footer & SignPath Status (`PdfViewport.svelte`, `SettingsModal.svelte`, `README.md`):** Simplified footer to `© 2026 Cenker Sipahi · PDFCake` with underlined GitHub link, updated SignPath status note, and regenerated all 10 bilingual PDF documentation guides.
+
+### Fixed
+
+- **Turkish-Safe `Ctrl+F` Search Highlighting (`viewerEngine.ts`, `PdfViewport.svelte`):** Clicking matches now highlights exact text spans on the page (`mark.pdfcake-search-mark-active`) with case-insensitive and Turkish `İ`/`I`/`ı`/`i` normalization.
+
+---
+
 ## [0.5.4] - 2026-12-24
 
 ### Added

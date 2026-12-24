@@ -262,6 +262,32 @@ export async function savePdfWithAnnotations(
           maxWidth: 168,
         });
       }
+    } else if (item.type === 'edit-text' && item.text !== undefined) {
+      const boxW = Math.max(20, (item.width ?? 0.2) * width);
+      const boxH = Math.max(12, (item.height ?? 0.025) * height);
+      const bx = item.x * width;
+      const by = height - item.y * height - boxH;
+      const [br, bg, bb] = hexToRgbTuple(item.bgColor || '#FFFFFF');
+      page.drawRectangle({
+        x: bx - 1,
+        y: by - 1,
+        width: boxW + 2,
+        height: boxH + 2,
+        color: rgb(br, bg, bb),
+        opacity: 1,
+        borderWidth: 0,
+      });
+      const safeReplacement = sanitizeForWinAnsi(item.text).trim();
+      if (safeReplacement) {
+        const size = Math.max(7, item.fontSize ?? Math.min(20, boxH * 0.78));
+        page.drawText(safeReplacement, {
+          x: bx,
+          y: by + Math.max(1, (boxH - size) / 2),
+          size,
+          font: item.bold ? boldFont : font,
+          color,
+        });
+      }
     } else if (item.type === 'draw' && item.points && item.points.length >= 2) {
       for (let i = 1; i < item.points.length; i++) {
         const prev = item.points[i - 1];
@@ -1133,4 +1159,119 @@ export async function createSamplePdf(): Promise<Uint8Array> {
   });
 
   return doc.save();
+}
+
+export interface PageNumbersOptions {
+  position: 'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-center' | 'top-right';
+  format: 'n' | 'n-of-total' | 'page-n';
+  startAt?: number;
+  fontSize?: number;
+  color?: string;
+}
+
+export async function addPageNumbersToPdf(
+  bytes: Uint8Array,
+  opts: PageNumbersOptions,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = doc.getPages();
+  const total = pages.length;
+  const start = Math.max(1, Math.floor(opts.startAt ?? 1));
+  const size = Math.max(7, Math.min(36, opts.fontSize ?? 10));
+  const [r, g, b] = hexToRgbTuple(opts.color || '#374151');
+  const col = rgb(r, g, b);
+
+  pages.forEach((page, i) => {
+    const num = start + i;
+    const label =
+      opts.format === 'n-of-total'
+        ? `${num} / ${total + start - 1}`
+        : opts.format === 'page-n'
+          ? `Page ${num}`
+          : String(num);
+    const { width, height } = page.getSize();
+    const tw = font.widthOfTextAtSize(label, size);
+    const margin = 24;
+    let x = width / 2 - tw / 2;
+    let y = margin;
+    if (opts.position.includes('right')) x = width - tw - margin;
+    if (opts.position.includes('left')) x = margin;
+    if (opts.position.includes('top')) y = height - margin - size;
+    page.drawText(label, { x, y, size, font, color: col });
+  });
+  return doc.save();
+}
+
+export interface CropPagesOptions {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  pageRange?: string;
+}
+
+export async function cropPdfPages(
+  bytes: Uint8Array,
+  opts: CropPagesOptions,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = doc.getPages();
+  const targetPages =
+    opts.pageRange && opts.pageRange.trim()
+      ? parsePageRange(opts.pageRange, pages.length)
+      : pages.map((_, i) => i + 1);
+
+  for (const pageNum of targetPages) {
+    const page = pages[pageNum - 1];
+    const mb = page.getMediaBox();
+    const left = Math.max(0, opts.left);
+    const bottom = Math.max(0, opts.bottom);
+    const right = Math.max(0, opts.right);
+    const top = Math.max(0, opts.top);
+    const newW = Math.max(36, mb.width - left - right);
+    const newH = Math.max(36, mb.height - top - bottom);
+    page.setCropBox(mb.x + left, mb.y + bottom, newW, newH);
+    page.setMediaBox(mb.x + left, mb.y + bottom, newW, newH);
+  }
+  return doc.save();
+}
+
+export async function convertPdfToGrayscale(
+  pageCount: number,
+  renderGrayscalePng: (pageNum: number) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
+  const out = await PDFDocument.create();
+  for (let p = 1; p <= pageCount; p++) {
+    const pngBytes = await renderGrayscalePng(p);
+    const img = await out.embedPng(pngBytes);
+    const page = out.addPage([img.width / 2, img.height / 2]);
+    page.drawImage(img, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() });
+  }
+  return out.save();
+}
+
+export async function nupPdfPages(bytes: Uint8Array): Promise<Uint8Array> {
+  const src = await PDFDocument.load(bytes, { updateMetadata: false });
+  const out = await PDFDocument.create();
+  const sheetW = 841.89; // A4 landscape
+  const sheetH = 595.28;
+  const pad = 16;
+  const slotW = (sheetW - pad * 3) / 2;
+  const slotH = sheetH - pad * 2;
+  const indices = src.getPageIndices();
+
+  for (let i = 0; i < indices.length; i += 2) {
+    const sheet = out.addPage([sheetW, sheetH]);
+    for (let slot = 0; slot < 2 && i + slot < indices.length; slot++) {
+      const embedded = await out.embedPage(src.getPage(indices[i + slot]));
+      const scale = Math.min(slotW / embedded.width, slotH / embedded.height);
+      const dw = embedded.width * scale;
+      const dh = embedded.height * scale;
+      const x = pad + slot * (slotW + pad) + (slotW - dw) / 2;
+      const y = pad + (slotH - dh) / 2;
+      sheet.drawPage(embedded, { x, y, width: dw, height: dh });
+    }
+  }
+  return out.save();
 }

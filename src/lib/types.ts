@@ -6,6 +6,7 @@ export type AnnotationTool =
   | 'note'
   | 'draw'
   | 'text'
+  | 'edit-text'
   | 'signature'
   | 'erase'
   | 'redact';
@@ -35,8 +36,9 @@ export interface NormalizedPoint {
 export interface AnnotationItem {
   id: string;
   page: number; // 1-based page number
-  type: 'highlight' | 'note' | 'draw' | 'text' | 'signature' | 'redact';
+  type: 'highlight' | 'note' | 'draw' | 'text' | 'edit-text' | 'signature' | 'redact';
   color: string; // Hex color string e.g. '#F5C451'
+  bgColor?: string; // Cover rectangle color for 'edit-text'
   strokeWidth?: number; // px for draw / highlight pen
   fontSize?: number; // px for text
   bold?: boolean;
