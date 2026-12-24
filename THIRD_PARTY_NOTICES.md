@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-**PDFCake** (`v0.5.3`) is licensed under the **GNU General Public License v3.0 (GPLv3)** (see [`LICENSE`](LICENSE)).
+**PDFCake** (`v0.5.4`) is licensed under the **GNU General Public License v3.0 (GPLv3)** (see [`LICENSE`](LICENSE)).
 
 PDFCake is built exclusively on permissive open-source dependencies (**MIT**, **Apache-2.0**, and **ISC**).  
 **Core Dependency License Policy:** PDFCake contains **zero AGPL or GPL core dependencies**.

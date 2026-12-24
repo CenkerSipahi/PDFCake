@@ -17,6 +17,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.4] - 2026-12-24
+
+### Added
+
+- **Custom Installer Icon (`src-tauri/icons/installer.ico`):** Embedded the selected `installer-1-download-badge` multi-resolution icon (`16×16`–`256×256`) into Windows NSIS setup (`bundle.windows.nsis.installerIcon`).
+- **Clickable Drag & Drop Zone on Home Screen (`PdfViewport.svelte`):** Added a clean dashed dropzone directly beneath the primary **Open** button — drop PDF files onto it or click to browse.
+- **SignPath.io Foundation Signing Integration & Code Signing Policy (`.github/workflows/release.yml`, `README.md`):** Added `signpath/github-action-submit-signing-request@v1` release signing hook and mandatory SignPath Foundation acknowledgment + local-only privacy policy in `README.md`.
+- **Real Idle RAM Comparison in README:** Added Windows Task Manager idle memory bar comparison (`148.8 MB` / 7 processes vs. `639.1 MB` / 15 processes) and real screenshots.
+
+### Changed
+
+- **Streamlined Launch-Ready Home Screen:** Removed the *Open sample PDF* button (Home, Menu, Command Palette) and the bottom keyboard shortcut card so the **Open** button and dropzone stay front and center.
+
+---
+
 ## [0.5.3] - 2026-12-24
 
 ### Added
