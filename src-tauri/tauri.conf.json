@@ -53,7 +53,8 @@
         "displayLanguageSelector": true,
         "installerHooks": "nsis/hooks.nsh",
         "sidebarImage": "nsis/sidebar.bmp",
-        "headerImage": "nsis/header.bmp"
+        "headerImage": "nsis/header.bmp",
+        "installerIcon": "icons/installer.ico"
       }
     }
   }

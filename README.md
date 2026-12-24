@@ -260,6 +260,16 @@ PDFCake follows a strict **Version & Release Preservation Policy** so users and 
 
 ---
 
+## Code Signing Policy & Privacy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Maintainer / Committers & Reviewers:** [Cenker Sipahi](https://github.com/CenkerSipahi) (sole project owner and release approver).
+- **Development Transparency:** PDFCake is built with AI-assisted development tooling; every change, release artifact, and dependency is reviewed, tested, and approved by the maintainer before publication.
+- **Privacy Policy:** PDFCake processes all PDF documents **100% locally on your device**. It collects no telemetry, no analytics, and no personal data, and never uploads documents to external servers. Network requests occur only when you explicitly click *Check for updates* or *Download language pack* (connecting to GitHub).
+
+---
+
 ## License
 
 PDFCake is licensed under the **GNU General Public License v3.0 (GPLv3)** — see [`LICENSE`](LICENSE).  
