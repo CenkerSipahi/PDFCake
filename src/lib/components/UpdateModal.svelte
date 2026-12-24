@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Download, ExternalLink, RefreshCw, X } from 'lucide-svelte';
   import { t } from '../i18n';
-  import { checkForUpdates, downloadAndInstallUpdate, isTauri } from '../pdf/bridge';
+  import { checkForUpdates, downloadAndInstallUpdate, isTauri, openExternalUrl } from '../pdf/bridge';
   import type { UpdateInfo } from '../types';
   import ChangelogView from './ChangelogView.svelte';
 
@@ -30,8 +30,8 @@
       info = await checkForUpdates();
     } catch (err) {
       info = {
-        currentVersion: '0.5.6',
-        latestVersion: '0.5.6',
+        currentVersion: '0.5.7',
+        latestVersion: '0.5.7',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
@@ -64,8 +64,8 @@
       </div>
       <div class="space-y-3 p-4 text-xs">
         <div class="grid grid-cols-2 gap-2 rounded-[2px] border border-line bg-canvas p-3">
-          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.6'}</strong></div>
-          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.6'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{info?.currentVersion ?? '0.5.7'}</strong></div>
+          <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{info?.latestVersion ?? '0.5.7'}</strong></div>
         </div>
         {#if info}
           <p class="font-medium text-ink">{info.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>
@@ -92,7 +92,14 @@
                 {installing ? $t.updateDownloading : $t.updateDownloadInstall}
               </button>
             {/if}
-            <a href={info?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases'} target="_blank" rel="noreferrer" class="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-3 font-medium text-ink hover:bg-subtle">
+            <a
+              href={info?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases'}
+              onclick={(e) => {
+                e.preventDefault();
+                void openExternalUrl(info?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases');
+              }}
+              class="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-3 font-medium text-ink hover:bg-subtle"
+            >
               {$t.updateOpenReleases} <ExternalLink size={12} />
             </a>
           </div>

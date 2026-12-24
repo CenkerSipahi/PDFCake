@@ -15,7 +15,7 @@
     X,
   } from 'lucide-svelte';
   import { applyDownloadedPack, lang, setLanguage, t } from '../i18n';
-  import { checkForUpdates, downloadAndInstallUpdate, downloadLanguagePack, isTauri, listInstalledLanguages } from '../pdf/bridge';
+  import { checkForUpdates, downloadAndInstallUpdate, downloadLanguagePack, isTauri, listInstalledLanguages, openExternalUrl } from '../pdf/bridge';
   import { PALETTES, type PaletteId } from '../theme';
   import type { Language, ThemeMode, UpdateInfo } from '../types';
   import ChangelogView from './ChangelogView.svelte';
@@ -92,8 +92,8 @@
       updateInfo = await checkForUpdates();
     } catch (err) {
       updateInfo = {
-        currentVersion: '0.5.6',
-        latestVersion: '0.5.6',
+        currentVersion: '0.5.7',
+        latestVersion: '0.5.7',
         hasUpdate: false,
         releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
         releaseNotes: String(err),
@@ -347,8 +347,8 @@
           {:else}
             <h3 class="text-sm font-semibold text-ink">{$t.updatesTab}</h3>
             <div class="mt-4 grid grid-cols-2 gap-2 border border-line bg-canvas p-3">
-              <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{updateInfo?.currentVersion ?? '0.5.6'}</strong></div>
-              <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{updateInfo?.latestVersion ?? '0.5.6'}</strong></div>
+              <div><span class="block text-ink-muted">{$t.updateCurrent}</span><strong class="text-sm text-ink">v{updateInfo?.currentVersion ?? '0.5.7'}</strong></div>
+              <div><span class="block text-ink-muted">{$t.updateLatest}</span><strong class="text-sm text-accent">v{updateInfo?.latestVersion ?? '0.5.7'}</strong></div>
             </div>
             {#if updateInfo}
               <p class="mt-3 font-medium text-ink">{updateInfo.hasUpdate ? $t.updateAvailable : $t.updateUpToDate}</p>
@@ -378,8 +378,10 @@
               {/if}
               <a
                 href={updateInfo?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases'}
-                target="_blank"
-                rel="noreferrer"
+                onclick={(e) => {
+                  e.preventDefault();
+                  void openExternalUrl(updateInfo?.releaseUrl ?? 'https://github.com/CenkerSipahi/PDFCake/releases');
+                }}
                 class="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-3 font-medium text-ink hover:bg-subtle"
               >
                 {$t.updateOpenReleases} <ExternalLink size={12} />
@@ -391,7 +393,7 @@
 
       <!-- Footer with Copyright -->
       <div class="flex h-10 shrink-0 items-center justify-between border-t border-line bg-canvas px-4 text-[11px] text-ink-muted">
-        <span>© 2026 <a href="https://github.com/CenkerSipahi/" target="_blank" rel="noreferrer" class="underline hover:opacity-80">Cenker Sipahi</a> · PDFCake</span>
+        <span>© 2026 <a href="https://github.com/CenkerSipahi/" onclick={(e) => { e.preventDefault(); void openExternalUrl('https://github.com/CenkerSipahi/'); }} class="underline hover:opacity-80">Cenker Sipahi</a> · PDFCake</span>
         <button
           type="button"
           onclick={onClose}

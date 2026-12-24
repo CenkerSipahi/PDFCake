@@ -31,7 +31,7 @@
     ZoomOut,
   } from 'lucide-svelte';
   import { t } from '../i18n';
-  import { isTauri } from '../pdf/bridge';
+  import { isTauri, openExternalUrl } from '../pdf/bridge';
   import { ByteBudgetLruCache, releaseCanvasMemory } from '../pdf/lruCache';
   import {
     getPageDimensions,
@@ -1304,7 +1304,7 @@
       </div>
 
       <footer class="pt-5 text-center text-[11px] text-ink-muted">
-        © 2026 <a href="https://github.com/CenkerSipahi/" target="_blank" rel="noreferrer" class="underline hover:opacity-80">Cenker Sipahi</a> · PDFCake
+        © 2026 <a href="https://github.com/CenkerSipahi/" onclick={(e) => { e.preventDefault(); void openExternalUrl('https://github.com/CenkerSipahi/'); }} class="underline hover:opacity-80">Cenker Sipahi</a> · PDFCake
       </footer>
     </div>
   {:else}

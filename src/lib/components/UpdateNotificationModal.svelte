@@ -1,7 +1,7 @@
 <script lang="ts">
   import { BellRing, Download, ExternalLink } from 'lucide-svelte';
   import { t } from '../i18n';
-  import { downloadAndInstallUpdate, isTauri } from '../pdf/bridge';
+  import { downloadAndInstallUpdate, isTauri, openExternalUrl } from '../pdf/bridge';
   import type { UpdateInfo } from '../types';
   import ChangelogView from './ChangelogView.svelte';
 
@@ -31,7 +31,7 @@
       }
       return;
     }
-    window.open(info.releaseUrl || 'https://github.com/CenkerSipahi/PDFCake/releases', '_blank', 'noreferrer');
+    void openExternalUrl(info.releaseUrl || 'https://github.com/CenkerSipahi/PDFCake/releases');
     onClose();
   }
 </script>

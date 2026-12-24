@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.5.7",
+    "date": "2026-12-24",
+    "sections": {
+      "fixed": [
+        "Uygulamadaki tüm harici GitHub bağlantıları (Ana ekran alt bilgisi, Ayarlar alt bilgisi ve Releases düğmeleri) güvenli yerel HTTPS açıcısı ile varsayılan tarayıcınızda sorunsuz açılıyor."
+      ],
+      "changed": [
+        "Kararlı sürüm: güncelleme kontrolünün yalnızca uygulama her açıldığında 1 kez çalıştığı doğrulandı ve .gitignore sertifika/anahtar dosyalarına karşı sıkılaştırıldı."
+      ]
+    }
+  },
+  {
     "version": "0.5.6",
     "date": "2026-12-24",
     "sections": {

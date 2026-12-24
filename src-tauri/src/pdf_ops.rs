@@ -1171,6 +1171,34 @@ pub struct OnboardingState {
 }
 
 #[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("Only https:// URLs are allowed.".to_string());
+    }
+    if trimmed.chars().any(|c| {
+        c.is_control()
+            || c.is_whitespace()
+            || matches!(c, '"' | '\'' | '&' | '|' | ';' | '<' | '>' | '^' | '`')
+    }) {
+        return Err("URL contains invalid characters.".to_string());
+    }
+
+    #[cfg(windows)]
+    let status = Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", trimmed])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg(trimmed).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = Command::new("xdg-open").arg(trimmed).spawn();
+
+    status
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open external URL: {e}"))
+}
+
+#[tauri::command]
 pub fn get_onboarding_state() -> OnboardingState {
     let Some(dir) = app_config_dir() else {
         return OnboardingState::default();

@@ -35,6 +35,7 @@ pub fn run() {
             pdf_ops::get_startup_files,
             pdf_ops::read_pdf_file,
             pdf_ops::get_initial_language,
+            pdf_ops::open_external_url,
             pdf_ops::get_onboarding_state,
             pdf_ops::save_onboarding_state,
             pdf_ops::list_installed_languages,

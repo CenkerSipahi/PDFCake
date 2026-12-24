@@ -9,3 +9,7 @@ Thumbs.db
 *.pdfcake.tmp*
 .env
 .env.local
+*.pfx
+*.p12
+*.key
+*.pem

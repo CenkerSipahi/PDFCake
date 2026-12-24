@@ -374,8 +374,8 @@ export async function runPageOcr(
 
 export async function checkForUpdates(): Promise<UpdateInfo> {
   const fallback: UpdateInfo = {
-    currentVersion: '0.5.6',
-    latestVersion: '0.5.6',
+    currentVersion: '0.5.7',
+    latestVersion: '0.5.7',
     hasUpdate: false,
     releaseUrl: 'https://github.com/CenkerSipahi/PDFCake/releases',
     releaseNotes: '',
@@ -388,11 +388,11 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const res = await fetch('https://api.github.com/repos/CenkerSipahi/PDFCake/releases/latest');
     if (!res.ok) return { ...fallback, releaseNotes: `GitHub returned HTTP ${res.status}.` };
     const data = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
-    const latest = (data.tag_name ?? '0.5.6').replace(/^[vV]/, '');
+    const latest = (data.tag_name ?? '0.5.7').replace(/^[vV]/, '');
     return {
-      currentVersion: '0.5.6',
+      currentVersion: '0.5.7',
       latestVersion: latest,
-      hasUpdate: latest !== '0.5.6' && latest.localeCompare('0.5.6', undefined, { numeric: true }) > 0,
+      hasUpdate: latest !== '0.5.7' && latest.localeCompare('0.5.7', undefined, { numeric: true }) > 0,
       releaseUrl: data.html_url ?? fallback.releaseUrl,
       releaseNotes: (data.body ?? '').slice(0, 2000),
     };
@@ -625,4 +625,18 @@ export async function saveOnboardingState(state: OnboardingState): Promise<void>
   } catch {
     // ignore persistence errors
   }
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!url.startsWith('https://')) return;
+  if (isTauri()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('open_external_url', { url });
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }

@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.5.7",
+    "date": "2026-12-24",
+    "sections": {
+      "fixed": [
+        "All external GitHub links (Home footer, Settings footer, and Releases buttons) now open reliably in your default system browser via a safe native HTTPS-only opener."
+      ],
+      "changed": [
+        "Stable release: verified update checks run strictly once on app launch (no background polling), and hardened .gitignore against accidental certificate/key commits."
+      ]
+    }
+  },
+  {
     "version": "0.5.6",
     "date": "2026-12-24",
     "sections": {

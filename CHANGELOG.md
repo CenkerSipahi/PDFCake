@@ -17,6 +17,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.7] - 2026-12-24 (Stable)
+
+### Fixed
+
+- **Native External Link Opener (`pdf_ops.rs`, `lib.rs`, `bridge.ts`):** Added a validated `open_external_url` Tauri command (`https://` only, shell-free `rundll32`/`open`/`xdg-open`) and wired all 5 external GitHub links (`PdfViewport.svelte`, `SettingsModal.svelte`, `UpdateModal.svelte`, `UpdateNotificationModal.svelte`) so links open reliably in the user's default browser on desktop.
+
+### Security & Stability
+
+- **Hardened `.gitignore`:** Added `*.pfx`, `*.p12`, `*.key`, and `*.pem` exclusions alongside existing `.env`/`target/`/`node_modules/` rules after a full repository audit of all tracked files (zero secrets found).
+- **Startup-Only Update Check Verified:** Confirmed update checks execute strictly once per application launch (`startupChecked` guard, zero background polling intervals), surfacing updates via the titlebar bell indicator and optional startup popup.
+
+---
+
 ## [0.5.6] - 2026-12-24
 
 ### Fixed
