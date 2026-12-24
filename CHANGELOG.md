@@ -17,6 +17,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.9] - 2026-12-25
+
+### Fixed
+
+- **Update Detection from `v0.5.8`:** Existing `v0.5.8` installations used a 3-part version parser that truncated the `.1` segment of `v0.5.8.1`, treating `v0.5.8.1` as already installed. Publishing these fixes as `v0.5.9` ensures both the startup update notification and the in-app update dialog detect the release immediately.
+- **4-Part Patch Detection Going Forward:** Retains the 4-part SemVer comparison so future `x.y.z.n` hotfix tags are also detected properly after upgrading to `v0.5.9`.
+- **Includes All `v0.5.8.1` Fixes:** Windows "Open With" / default-app PDF opening (`string[]` payload alignment & sequential multi-file open), UTF-8 byte-safe handling for Turkish/quoted/`file://`/relative paths, OneDrive Files On-Demand compatibility with symlink rejection preserved, early launch listener registration, and Tauri binary IPC PDF loading.
+
+---
+
 ## [0.5.8.1] - 2026-12-24
 
 ### Fixed
@@ -36,7 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed & Audited
 
-- **Independent Review Hardening (`code-reviewer` + `unslop-engineer`):** Added async fullscreen transition locking and tab-close/Home exit guards, `stopPropagation()` on nested `Escape` handlers (Search, Command Palette, inline notes), exact `94px` floored fit-to-page height calculation (no spurious scrollbars), horizontal centering on page change, responsive breadcrumb/toast positioning (`bottom-16 xl:bottom-4`), proper `prevPage`/`nextPage` accessibility labels, and WCAG AA contrast updates.
+- **Independent Review Hardening:** Added async fullscreen transition locking and tab-close/Home exit guards, `stopPropagation()` on nested `Escape` handlers (Search, Command Palette, inline notes), exact `94px` floored fit-to-page height calculation (no spurious scrollbars), horizontal centering on page change, responsive breadcrumb/toast positioning (`bottom-16 xl:bottom-4`), proper `prevPage`/`nextPage` accessibility labels, and WCAG AA contrast updates.
 - **Bugfix — Infinite Fit Loop, Scroll Lock & White Pages (`presentationMath.ts`, `App.svelte`, `PdfViewport.svelte`):** Removed the reactive `sidebarOpen` `$effect` that read `activeTab?.currentPage` and endlessly re-triggered `handleZoomChange` / `anchorToPageAfterZoom`, added a no-op zoom commit guard (`shouldCommitZoomChange`), added explicit `handleToggleSidebar()` re-fitting, and used instant slide switching with bounded `jumpLockUntil` protection in Presentation Mode so scrolling, arrow-key navigation, and page rendering stay responsive and crisp.
 
 ---
@@ -166,7 +176,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **Anti-Slop Sharp Desktop UI (`workforce-unslop`):** Replaced excessive `rounded-xl`/`rounded-full`/`backdrop-blur` styling with crisp architectural geometry (`0px` for rails/cards/pages/tabs, `2px` for buttons/inputs, `4px` for dialogs).
+- **Sharp Desktop UI:** Replaced excessive `rounded-xl`/`rounded-full`/`backdrop-blur` styling with crisp architectural geometry (`0px` for rails/cards/pages/tabs, `2px` for buttons/inputs, `4px` for dialogs).
 - **Deduplicated Controls:** Removed duplicate `Tools`/`Metadata` buttons from the right utility rail, removed the top-bar `EN/TR` toggle (moved into Settings), and unified `⌘K` with the single ribbon search/command box.
 - **Bolder Walkthrough Spotlight Frame:** Added a high-contrast `3px solid #D95D39` border + outer white outline around every highlighted tour region.
 - **Centered Stacked README Logo:** Replaced the left-drifting horizontal banner with centered `logo-mark.svg` above centered `<h1>PDFCake</h1>`.

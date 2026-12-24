@@ -14,7 +14,7 @@ use tauri::AppHandle;
 use tauri_plugin_fs::FsExt;
 
 const INHERITABLE_PAGE_KEYS: &[&[u8]] = &[b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
-const APP_DISPLAY_VERSION: &str = "0.5.8.1";
+const APP_DISPLAY_VERSION: &str = "0.5.9";
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Deserialize)]
