@@ -7,7 +7,8 @@
         "Okuma modu simgesinin altına tam ekran Sunum Modu eklendi (Windows/Linux: F12, macOS: Cmd+L). Yatay/dikey otomatik sığdırma, alt ortada sayfa/zoom/okuma filtresi çubuğu, açılıp kapanabilen sol önizleme paneli ve sağ altta 5 saniyelik azalan çıkış bildirimi (üzerine gelince 3 kat hızlanır, tıklayınca hemen kapanır) içerir."
       ],
       "fixed": [
-        "Bağımsız kod ve arayüz denetimleri sonrası tam ekran geçiş yarış durumları, iç içe Escape çakışmaları, kaydırma çubuğu taşmaları, yatay ortalama, dar ekran çakışmaları ve kontrast sorunları giderildi."
+        "Bağımsız kod ve arayüz denetimleri sonrası tam ekran geçiş yarış durumları, iç içe Escape çakışmaları, kaydırma çubuğu taşmaları, yatay ortalama, dar ekran çakışmaları ve kontrast sorunları giderildi.",
+        "Sunum modunda ekranı kilitleyen, beyaz sayfaya yol açan ve kaydırma/yön tuşlarını engelleyen sonsuz sığdırma döngüsü düzeltildi."
       ]
     }
   },

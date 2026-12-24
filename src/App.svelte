@@ -47,6 +47,11 @@
     renderPageWithRedactionsPngBytes,
     type LoadedPdfDocument,
   } from './lib/pdf/viewerEngine';
+  import {
+    clampZoom,
+    computePresentationFitZoom,
+    shouldCommitZoomChange,
+  } from './lib/pdf/presentationMath';
   import { applyPalette, loadPalette, type PaletteId } from './lib/theme';
   import {
     clearRecentFiles,
@@ -136,7 +141,8 @@
   const sidebarShortcut = isMac ? '⌘B' : 'Ctrl+B';
 
   async function fitPresentationPage(targetPage?: number) {
-    if (!activeTab || !activeDoc) return;
+    if (!presentationMode || !activeTab || !activeDoc) return;
+    const startTabId = activeTab.id;
     const p = targetPage ?? activeTab.currentPage;
     try {
       const dims = await getPageDimensions(
@@ -144,33 +150,28 @@
         p,
         activeTab.rotationByPage[p] ?? 0,
       );
+      if (!presentationMode || activeTab?.id !== startTabId) return;
       const avail = viewportRef?.getContainerSize() ?? {
         width: Math.max(480, window.innerWidth - 32),
         height: Math.max(360, window.innerHeight - 94),
       };
-      const rawFit = Math.min(
-        avail.width / Math.max(1, dims.width),
-        avail.height / Math.max(1, dims.height),
-      );
-      // Floor to avoid rounding past viewport bounds and producing scrollbars on fit
-      const fit = Math.min(2.5, Math.max(0.15, Math.floor(rawFit * 100) / 100));
+      const fit = computePresentationFitZoom(dims, avail);
       handleZoomChange(fit);
     } catch {
       // ignore if doc swapped mid-transition
     }
   }
 
-  // Re-fit page cleanly when toggling sidebar or resizing window during Presentation Mode
-  $effect(() => {
-    void sidebarOpen;
-    if (!presentationMode) return;
-    const page = activeTab?.currentPage;
-    requestAnimationFrame(() => {
+  function handleToggleSidebar() {
+    sidebarOpen = !sidebarOpen;
+    if (presentationMode) {
       requestAnimationFrame(() => {
-        if (presentationMode) void fitPresentationPage(page);
+        requestAnimationFrame(() => {
+          if (presentationMode) void fitPresentationPage(activeTab?.currentPage);
+        });
       });
-    });
-  });
+    }
+  }
 
   $effect(() => {
     if (!presentationMode || typeof window === 'undefined') return;
@@ -193,7 +194,6 @@
     presentationTransitioning = true;
     const entryTabId = activeTab.id;
     const currentZoom = activeTab.zoom;
-    const anchorPage = activeTab.currentPage;
     const prevBookView = bookView;
     let wasFullscreen = false;
     try {
@@ -235,13 +235,13 @@
       presentationMode = true;
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          if (presentationMode) void fitPresentationPage(anchorPage);
+          if (presentationMode) void fitPresentationPage(activeTab?.currentPage);
         });
       });
       if (presentationFitTimer) clearTimeout(presentationFitTimer);
       presentationFitTimer = setTimeout(() => {
         presentationFitTimer = null;
-        if (presentationMode) void fitPresentationPage(anchorPage);
+        if (presentationMode) void fitPresentationPage(activeTab?.currentPage);
       }, 220);
     } finally {
       presentationTransitioning = false;
@@ -898,7 +898,7 @@
 
     if (activeTabId === id) {
       const fallback = remaining[Math.max(0, idx - 1)] ?? null;
-      if (!fallback && presentationMode) {
+      if (presentationMode) {
         void exitPresentationMode();
       }
       activeTabId = fallback ? fallback.id : null;
@@ -908,12 +908,14 @@
   }
 
   function handleJumpPage(page: number) {
-    if (!activeTab) return;
+    if (!activeTab || !Number.isFinite(page)) return;
     const clamped = Math.min(Math.max(1, page), activeTab.pageCount);
-    tabs = tabs.map((item) =>
-      item.id === activeTab.id ? { ...item, currentPage: clamped } : item,
-    );
-    viewportRef?.scrollToPage(clamped);
+    if (clamped !== activeTab.currentPage) {
+      tabs = tabs.map((item) =>
+        item.id === activeTab.id ? { ...item, currentPage: clamped } : item,
+      );
+    }
+    viewportRef?.scrollToPage(clamped, presentationMode);
   }
 
   function handleCurrentPageChange(page: number) {
@@ -925,8 +927,9 @@
 
   function handleZoomChange(zoom: number) {
     if (!activeTab) return;
+    const clamped = clampZoom(zoom);
+    if (!shouldCommitZoomChange(activeTab.zoom, clamped)) return;
     const anchorPage = activeTab.currentPage;
-    const clamped = Math.min(3, Math.max(0.15, zoom));
     tabs = tabs.map((item) => (item.id === activeTab.id ? { ...item, zoom: clamped } : item));
     viewportRef?.anchorToPageAfterZoom(anchorPage);
   }
@@ -1471,7 +1474,7 @@
     }
     if (mod && key === 'b') {
       event.preventDefault();
-      sidebarOpen = !sidebarOpen;
+      handleToggleSidebar();
       return;
     }
     if (mod && key === 'z') {
@@ -1681,7 +1684,7 @@
       viewportRef?.saveScrollPosition(activeTabId ?? undefined);
       showingHome = true;
     }}
-    onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+    onToggleSidebar={handleToggleSidebar}
     onToggleEditRibbon={() => (editRibbonOpen = !editRibbonOpen)}
     onToggleOrganizeMode={handleToggleOrganizeMode}
     onEditPdfText={() => {
@@ -1816,7 +1819,7 @@
       onZoomOut={() => handleZoomChange(Number(Math.max(0.15, activeTab.zoom - 0.15).toFixed(2)))}
       onFitPage={() => void fitPresentationPage(activeTab.currentPage)}
       onCycleFilter={handleCycleFilter}
-      onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+      onToggleSidebar={handleToggleSidebar}
       onExit={() => void exitPresentationMode()}
     />
   {/if}

@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed & Audited
 
 - **Independent Review Hardening (`code-reviewer` + `unslop-engineer`):** Added async fullscreen transition locking and tab-close/Home exit guards, `stopPropagation()` on nested `Escape` handlers (Search, Command Palette, inline notes), exact `94px` floored fit-to-page height calculation (no spurious scrollbars), horizontal centering on page change, responsive breadcrumb/toast positioning (`bottom-16 xl:bottom-4`), proper `prevPage`/`nextPage` accessibility labels, and WCAG AA contrast updates.
+- **Bugfix — Infinite Fit Loop, Scroll Lock & White Pages (`presentationMath.ts`, `App.svelte`, `PdfViewport.svelte`):** Removed the reactive `sidebarOpen` `$effect` that read `activeTab?.currentPage` and endlessly re-triggered `handleZoomChange` / `anchorToPageAfterZoom`, added a no-op zoom commit guard (`shouldCommitZoomChange`), added explicit `handleToggleSidebar()` re-fitting, and used instant slide switching with bounded `jumpLockUntil` protection in Presentation Mode so scrolling, arrow-key navigation, and page rendering stay responsive and crisp.
 
 ---
 

@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { ByteBudgetLruCache } from '../src/lib/pdf/lruCache';
 import {
+  clampZoom,
+  computePresentationFitZoom,
+  shouldCommitZoomChange,
+} from '../src/lib/pdf/presentationMath';
+import {
   addHeaderFooterToPdf,
   addPageNumbersToPdf,
   addStyledTextToPdf,
@@ -438,5 +443,53 @@ describe('v0.5.5 search normalization and practical PDF tools', () => {
       },
     ]);
     expect(edited.byteLength).toBeGreaterThan(sample.byteLength);
+  });
+
+  it('computes floored presentation fit zoom for portrait, landscape, ultra-wide, and tiny viewports', () => {
+    const cases: Array<{ page: { width: number; height: number }; avail: { width: number; height: number } }> = [
+      { page: { width: 595, height: 842 }, avail: { width: 1200, height: 700 } },
+      { page: { width: 1920, height: 1080 }, avail: { width: 1248, height: 626 } },
+      { page: { width: 842, height: 595 }, avail: { width: 1000, height: 650 } },
+      { page: { width: 4000, height: 1000 }, avail: { width: 800, height: 600 } },
+      { page: { width: 595, height: 842 }, avail: { width: 120, height: 100 } },
+    ];
+
+    for (const c of cases) {
+      const fit = computePresentationFitZoom(c.page, c.avail);
+      expect(fit).toBeGreaterThanOrEqual(0.15);
+      expect(fit).toBeLessThanOrEqual(2.5);
+      expect(Number(fit.toFixed(2))).toBe(fit);
+      if (fit > 0.15) {
+        expect(fit * c.page.width).toBeLessThanOrEqual(c.avail.width + 1e-9);
+        expect(fit * c.page.height).toBeLessThanOrEqual(c.avail.height + 1e-9);
+      }
+    }
+
+    // Ultra-small page should clamp cleanly to 2.5 max
+    expect(computePresentationFitZoom({ width: 100, height: 100 }, { width: 1000, height: 1000 })).toBe(2.5);
+    // Floor guarantee: 1.249 must become 1.24, not 1.25
+    expect(computePresentationFitZoom({ width: 1000, height: 1000 }, { width: 1249, height: 2000 })).toBe(1.24);
+    // Non-finite / zero / negative guards
+    expect(computePresentationFitZoom({ width: NaN, height: 800 }, { width: 1000, height: 600 })).toBe(1);
+    expect(computePresentationFitZoom({ width: 0, height: 800 }, { width: 1000, height: 600 })).toBe(1);
+    expect(computePresentationFitZoom({ width: -50, height: 800 }, { width: 1000, height: 600 })).toBe(1);
+    expect(computePresentationFitZoom({ width: Infinity, height: 800 }, { width: Infinity, height: 600 })).toBe(1);
+  });
+
+  it('skips redundant zoom commits that would otherwise trigger reactive scroll-lock loops', () => {
+    expect(clampZoom(0.1)).toBe(0.15);
+    expect(clampZoom(4.2)).toBe(3);
+    expect(clampZoom(1.236)).toBe(1.24);
+    expect(clampZoom(NaN)).toBe(1);
+    expect(clampZoom(Infinity)).toBe(1);
+
+    expect(shouldCommitZoomChange(1.25, 1.25)).toBe(false);
+    expect(shouldCommitZoomChange(1.25, 1.250001)).toBe(false);
+    expect(shouldCommitZoomChange(0.15, 0.1)).toBe(false);
+    expect(shouldCommitZoomChange(3, 3.5)).toBe(false);
+
+    expect(shouldCommitZoomChange(1.0, 1.15)).toBe(true);
+    expect(shouldCommitZoomChange(1.24, 1.25)).toBe(true);
+    expect(shouldCommitZoomChange(NaN, 1.0)).toBe(true);
   });
 });

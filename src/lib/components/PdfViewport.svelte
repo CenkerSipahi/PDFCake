@@ -210,6 +210,7 @@
     if (!el) return;
     const handler = (event: WheelEvent) => {
       if (!(event.ctrlKey || event.metaKey) || !activeTab) return;
+      if (event.deltaY === 0) return;
       event.preventDefault();
       const step = event.deltaY < 0 ? 0.12 : -0.12;
       const next = Number(Math.min(3, Math.max(0.15, activeTab.zoom + step)).toFixed(2));
@@ -240,6 +241,10 @@
   const pageCache = new ByteBudgetLruCache<HTMLCanvasElement>(
     PAGE_CACHE_BUDGET,
     (key, canvas) => {
+      const match = /:p:(\d+)$/.exec(key);
+      if (match && lastTargetSet.has(Number(match[1])) && key.startsWith(`${activeTabId}:`)) {
+        return; // Never blank an actively visible or ±1 buffered page canvas
+      }
       releaseCanvasMemory(canvas);
       renderedSignature.delete(key);
     },
@@ -251,6 +256,9 @@
   const evictionTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const tabScrollPositions = new Map<string, { scrollTop: number; scrollLeft: number }>();
   let scrollRestoreLock = false;
+  let scrollLockGen = 0;
+  let jumpLockUntil = 0;
+  let jumpLockPage: number | null = null;
   let zoomAnchorTimer: ReturnType<typeof setTimeout> | null = null;
   let lastMountedScrollEl: HTMLDivElement | null = null;
   let scrollRafId = 0;
@@ -354,7 +362,12 @@
       const changed =
         next.length !== visiblePages.length || next.some((p, i) => p !== visiblePages[i]);
       if (changed) visiblePages = next;
-      if (bestPage !== null && bestPage !== activeTab.currentPage) {
+      const now = performance.now();
+      const locked = now < jumpLockUntil && jumpLockPage !== null;
+      if (locked && bestPage === jumpLockPage) {
+        jumpLockUntil = 0;
+        jumpLockPage = null;
+      } else if (!locked && bestPage !== null && bestPage !== activeTab.currentPage) {
         onCurrentPageChange(bestPage);
       }
     } else if (activeTab.pageCount > 0 && visiblePages.length === 0) {
@@ -378,9 +391,11 @@
   }
 
   function restoreTabScroll(tabId: string, targetPage: number) {
+    const gen = ++scrollLockGen;
     scrollRestoreLock = true;
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        if (gen !== scrollLockGen) return;
         if (scrollEl && tabId === activeTabId) {
           const saved = tabScrollPositions.get(tabId);
           if (saved) {
@@ -441,11 +456,19 @@
 
     if (doc && tabId) {
       scrollRestoreLock = true;
-      void getPageDimensions(doc, 1).then((dims) => {
-        if (tabId !== activeTabId) return;
-        defaultPageSize = dims;
-        restoreTabScroll(tabId, targetPage);
-      });
+      void getPageDimensions(doc, 1)
+        .then((dims) => {
+          if (doc !== pdfDoc || tabId !== activeTabId) return;
+          defaultPageSize = dims;
+          restoreTabScroll(tabId, targetPage);
+        })
+        .catch(() => {
+          if (doc !== pdfDoc || tabId !== activeTabId) return;
+          scrollRestoreLock = false;
+          scheduleRecomputeVisible();
+        });
+    } else {
+      scrollRestoreLock = false;
     }
   });
 
@@ -608,6 +631,10 @@
   });
 
   export function scrollToPage(pageNum: number, instant = false): void {
+    const distant = Math.abs(pageNum - (activeTab?.currentPage ?? pageNum)) > 2;
+    const useInstant = instant || distant;
+    jumpLockPage = pageNum;
+    jumpLockUntil = performance.now() + (useInstant ? 180 : 450);
     const el = pageElements.get(pageNum);
     if (el && scrollEl) {
       const targetTop = Math.max(
@@ -615,11 +642,12 @@
         scrollEl.scrollTop + (el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top) - 16,
       );
       const targetLeft = Math.max(0, (scrollEl.scrollWidth - scrollEl.clientWidth) / 2);
-      scrollEl.scrollTo({ top: targetTop, left: targetLeft, behavior: instant ? 'auto' : 'smooth' });
+      scrollEl.scrollTo({ top: targetTop, left: targetLeft, behavior: useInstant ? 'auto' : 'smooth' });
     }
     if (!visiblePages.includes(pageNum)) {
-      visiblePages = [pageNum];
+      visiblePages = [...visiblePages, pageNum].sort((a, b) => a - b);
     }
+    scheduleRecomputeVisible();
   }
 
   export function scrollByDelta(deltaY: number): void {
@@ -661,17 +689,31 @@
   }
 
   export function anchorToPageAfterZoom(targetPage: number): void {
-    scrollRestoreLock = true;
+    const gen = ++scrollLockGen;
+    const capturedTabId = activeTabId;
     if (zoomAnchorTimer) {
       clearTimeout(zoomAnchorTimer);
       zoomAnchorTimer = null;
     }
+    jumpLockUntil = 0;
+    jumpLockPage = null;
+    if (!scrollEl) {
+      scrollRestoreLock = false;
+      return;
+    }
+    scrollRestoreLock = true;
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        if (gen !== scrollLockGen) return;
+        if (!scrollEl || activeTabId !== capturedTabId) {
+          scrollRestoreLock = false;
+          return;
+        }
         scrollToPage(targetPage, true);
-        visiblePages = [targetPage];
+        if (zoomAnchorTimer) clearTimeout(zoomAnchorTimer);
         zoomAnchorTimer = setTimeout(() => {
           zoomAnchorTimer = null;
+          if (gen !== scrollLockGen) return;
           scrollRestoreLock = false;
           recomputeVisiblePages();
         }, 60);
