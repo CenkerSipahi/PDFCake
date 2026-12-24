@@ -17,7 +17,9 @@
         "Türkçe ve İngilizce tüm 10 PDF dokümantasyonu ve README v0.5.5 için yenilendi."
       ],
       "fixed": [
-        "Ctrl+F araması artık tıklanan eşleşmeyi sayfa üzerinde doğrudan vurgular ve büyük/küçük harf ile Türkçe I/ı/İ farkını yok sayar."
+        "Ctrl+F araması artık tıklanan eşleşmeyi sayfa üzerinde doğrudan vurgular ve büyük/küçük harf ile Türkçe I/ı/İ farkını yok sayar.",
+        "Sayfaları Organize Et modunda sürükle-bırak sıralama artık gecikmesiz ve canlı çalışıyor; Kaydet'e basıldığında Organize modu otomatik kapanıyor.",
+        "İlk kurulum / uygulama turu durumu uygulama ayar dizininde (onboarding-state.json) kalıcı olarak saklanıyor; güncelleme sonrası yeni adım eklenmedikçe tekrar açılmıyor."
       ]
     }
   },

@@ -35,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Turkish-Safe `Ctrl+F` Search Highlighting (`viewerEngine.ts`, `PdfViewport.svelte`):** Clicking matches now highlights exact text spans on the page (`mark.pdfcake-search-mark-active`) with case-insensitive and Turkish `İ`/`I`/`ı`/`i` normalization.
+- **Instant Organize Pages Drag-Reorder (`Sidebar.svelte`, `App.svelte`):** Replaced HTML5 drag-and-drop with zero-lag pointer-based live page reordering (batches PDF rebuild on Save) and automatically exits Organize mode when Save is clicked.
+- **Persistent Walkthrough State Across Updates (`pdf_ops.rs`, `bridge.ts`, `App.svelte`):** Saved versioned onboarding state (`walkthroughVersion`, `paletteOnboarded`) in `app_config_dir()/onboarding-state.json` alongside `localStorage` so updates never re-trigger the initial walkthrough unless new tour content is added.
 
 ---
 

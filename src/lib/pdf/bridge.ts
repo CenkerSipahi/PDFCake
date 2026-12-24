@@ -601,3 +601,28 @@ export async function comparePdfsRust(
   }
   return null;
 }
+
+export interface OnboardingState {
+  walkthroughVersion: number;
+  paletteOnboarded: boolean;
+}
+
+export async function getOnboardingState(): Promise<OnboardingState | null> {
+  if (!isTauri()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<OnboardingState>('get_onboarding_state');
+  } catch {
+    return null;
+  }
+}
+
+export async function saveOnboardingState(state: OnboardingState): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('save_onboarding_state', { state });
+  } catch {
+    // ignore persistence errors
+  }
+}

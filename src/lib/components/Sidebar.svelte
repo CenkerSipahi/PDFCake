@@ -14,12 +14,13 @@
     outline: OutlineItem[];
     rotationByPage: Record<number, number>;
     organizeMode?: boolean;
-    onSaveOrganize?: () => void;
+    onSaveOrganize?: (order: number[]) => void;
+    onApplyPageOrder?: (order: number[]) => void;
     onJumpPage: (page: number) => void;
     onRotatePage: (page: number) => void;
     onDeletePage: (page: number) => void;
     onExtractPage: (page: number) => void;
-    onReorderPages: (fromPage: number, toPage: number) => void;
+    onReorderPages?: (fromPage: number, toPage: number) => void;
   }
 
   let {
@@ -32,6 +33,7 @@
     rotationByPage,
     organizeMode = false,
     onSaveOrganize,
+    onApplyPageOrder,
     onJumpPage,
     onRotatePage,
     onDeletePage,
@@ -40,8 +42,9 @@
   }: Props = $props();
 
   let activePane = $state<'thumbnails' | 'outline'>('thumbnails');
-  let dragFromPage = $state<number | null>(null);
-  let dragOverPage = $state<number | null>(null);
+  let draftOrder = $state<number[]>([]);
+  let draggingOrigPage = $state<number | null>(null);
+  let suppressClickUntil = 0;
   let scrollEl = $state<HTMLDivElement | null>(null);
   let visibleThumbPages = $state<number[]>([]);
 
@@ -62,7 +65,14 @@
   const thumbTasks = new Map<number, { cancel: () => void }>();
   const thumbGen = new Map<number, number>();
 
-  const pages = $derived(Array.from({ length: pageCount }, (_, i) => i + 1));
+  $effect(() => {
+    void docKey;
+    const count = pageCount;
+    const organizing = organizeMode;
+    if (!organizing || draftOrder.length !== count) {
+      draftOrder = Array.from({ length: count }, (_, i) => i + 1);
+    }
+  });
 
   function cancelAllThumbTasks() {
     for (const task of thumbTasks.values()) {
@@ -217,34 +227,100 @@
     }
   });
 
-  function handleDragStart(pageNum: number, event: DragEvent) {
-    dragFromPage = pageNum;
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', String(pageNum));
+  function moveDraftIndex(fromIdx: number, toIdx: number) {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= draftOrder.length ||
+      toIdx >= draftOrder.length
+    ) {
+      return;
     }
+    const next = [...draftOrder];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    draftOrder = next;
   }
 
-  function handleDragOver(pageNum: number, event: DragEvent) {
-    if (dragFromPage === null || dragFromPage === pageNum) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-    dragOverPage = pageNum;
-  }
+  function startCardPointerDrag(e: PointerEvent, origPage: number) {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-thumb-action]')) return;
 
-  function handleDrop(targetPage: number, event: DragEvent) {
-    event.preventDefault();
-    const from = dragFromPage;
-    dragFromPage = null;
-    dragOverPage = null;
-    if (from !== null && from !== targetPage) {
-      onReorderPages(from, targetPage);
-    }
-  }
+    const startY = e.clientY;
+    let hasMoved = false;
 
-  function handleDragEnd() {
-    dragFromPage = null;
-    dragOverPage = null;
+    const onMove = (ev: PointerEvent) => {
+      if (!hasMoved && Math.abs(ev.clientY - startY) > 6) {
+        hasMoved = true;
+        draggingOrigPage = origPage;
+      }
+      if (!hasMoved || !scrollEl) return;
+
+      // Gentle auto-scroll near top/bottom edges of the thumbnail list
+      const listRect = scrollEl.getBoundingClientRect();
+      if (ev.clientY < listRect.top + 36) {
+        scrollEl.scrollTop -= 12;
+      } else if (ev.clientY > listRect.bottom - 36) {
+        scrollEl.scrollTop += 12;
+      }
+
+      const fromIdx = draftOrder.indexOf(origPage);
+      if (fromIdx === -1) return;
+
+      const cardEls = Array.from(scrollEl.querySelectorAll<HTMLElement>('[data-thumb-page]'));
+      if (cardEls.length === 0) return;
+
+      let targetIdx = -1;
+      const firstRect = cardEls[0].getBoundingClientRect();
+      const lastRect = cardEls[cardEls.length - 1].getBoundingClientRect();
+
+      if (ev.clientY < firstRect.top) {
+        targetIdx = 0;
+      } else if (ev.clientY > lastRect.bottom) {
+        targetIdx = cardEls.length - 1;
+      } else {
+        for (let i = 0; i < cardEls.length; i++) {
+          const rect = cardEls[i].getBoundingClientRect();
+          if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+            const mid = rect.top + rect.height / 2;
+            targetIdx = i;
+            if (i > fromIdx && ev.clientY < mid) targetIdx = i - 1;
+            else if (i < fromIdx && ev.clientY > mid) targetIdx = i + 1;
+            break;
+          }
+        }
+      }
+
+      if (targetIdx !== -1 && targetIdx !== fromIdx) {
+        moveDraftIndex(fromIdx, targetIdx);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      draggingOrigPage = null;
+
+      if (hasMoved) {
+        suppressClickUntil = Date.now() + 250;
+        const changed = draftOrder.some((p, idx) => p !== idx + 1);
+        if (!organizeMode && changed) {
+          if (onApplyPageOrder) {
+            onApplyPageOrder([...draftOrder]);
+          } else if (onReorderPages) {
+            // fallback if caller only wired legacy handler
+            onReorderPages(origPage, draftOrder.indexOf(origPage) + 1);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
 
   function flattenOutline(
@@ -306,7 +382,7 @@
           <p class="leading-snug">{$t.organizeBanner}</p>
           <button
             type="button"
-            onclick={() => onSaveOrganize?.()}
+            onclick={() => onSaveOrganize?.([...draftOrder])}
             class="mt-2 inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-[2px] bg-accent-solid px-2.5 text-[11px] font-semibold text-accent-ink hover:bg-accent-hover"
           >
             <Save size={12} /> {$t.save}
@@ -319,32 +395,34 @@
         </p>
       {:else if activePane === 'thumbnails'}
         <div class="flex flex-col gap-3">
-          {#each pages as pageNum (`${docKey}:${pageNum}`)}
-            {@const isCurrent = pageNum === currentPage}
-            {@const isDragOver = dragOverPage === pageNum}
+          {#each draftOrder as origPage, displayIdx (`${docKey}:${origPage}`)}
+            {@const isCurrent = origPage === currentPage}
+            {@const isDragging = draggingOrigPage === origPage}
             <div
-              use:registerThumbCard={pageNum}
+              use:registerThumbCard={origPage}
+              data-thumb-page={origPage}
               role="listitem"
-              draggable="true"
-              ondragstart={(e) => handleDragStart(pageNum, e)}
-              ondragover={(e) => handleDragOver(pageNum, e)}
-              ondrop={(e) => handleDrop(pageNum, e)}
-              ondragend={handleDragEnd}
+              onpointerdown={(e) => startCardPointerDrag(e, origPage)}
               class={[
                 'group relative flex flex-col items-center rounded-none border p-2 transition-colors',
-                isCurrent || isDragOver ? 'border-accent' : 'border-line hover:border-ink-muted',
-                isDragOver ? 'bg-accent-soft' : isCurrent ? 'bg-canvas' : '',
+                isDragging
+                  ? 'z-10 cursor-grabbing border-accent bg-accent-soft opacity-95 ring-2 ring-accent shadow-md'
+                  : 'cursor-grab',
+                !isDragging && isCurrent ? 'border-accent bg-canvas' : !isDragging ? 'border-line hover:border-ink-muted' : '',
               ].join(' ')}
             >
               <button
                 type="button"
-                onclick={() => onJumpPage(pageNum)}
-                class="flex min-h-[140px] w-full items-center justify-center overflow-hidden rounded-none bg-white shadow-sm focus:outline-none"
-                aria-label={`${$t.pageLabel} ${pageNum}`}
+                onclick={() => {
+                  if (Date.now() < suppressClickUntil) return;
+                  onJumpPage(origPage);
+                }}
+                class="flex min-h-[140px] w-full cursor-[inherit] items-center justify-center overflow-hidden rounded-none bg-white shadow-sm focus:outline-none"
+                aria-label={`${$t.pageLabel} ${displayIdx + 1}`}
                 aria-current={isCurrent ? 'page' : undefined}
               >
                 <canvas
-                  use:registerThumbCanvas={pageNum}
+                  use:registerThumbCanvas={origPage}
                   class="block max-h-[190px] w-auto max-w-full bg-white"
                 ></canvas>
               </button>
@@ -353,15 +431,18 @@
               <div class="mt-1.5 flex w-full items-center justify-between gap-1 text-[11px]">
                 <span class={['tabular-nums inline-flex items-center gap-1 font-medium', isCurrent ? 'text-accent' : 'text-ink-muted'].join(' ')}>
                   {#if organizeMode}<GripVertical size={11} class="text-ink-muted" />{/if}
-                  {pageNum}
+                  {displayIdx + 1}
                 </span>
 
-                <div class={['flex items-center gap-0.5 transition-opacity', organizeMode ? 'opacity-100' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'].join(' ')}>
+                <div
+                  data-thumb-action
+                  class={['flex items-center gap-0.5 transition-opacity', organizeMode ? 'opacity-100' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'].join(' ')}
+                >
                   {#if organizeMode}
                     <button
                       type="button"
-                      disabled={pageNum <= 1}
-                      onclick={() => onReorderPages(pageNum, pageNum - 1)}
+                      disabled={displayIdx === 0}
+                      onclick={() => moveDraftIndex(displayIdx, displayIdx - 1)}
                       class="inline-flex h-5 w-5 items-center justify-center rounded text-ink hover:bg-subtle disabled:opacity-30"
                       title="Move up"
                       aria-label="Move page up"
@@ -370,8 +451,8 @@
                     </button>
                     <button
                       type="button"
-                      disabled={pageNum >= pageCount}
-                      onclick={() => onReorderPages(pageNum, pageNum + 1)}
+                      disabled={displayIdx === draftOrder.length - 1}
+                      onclick={() => moveDraftIndex(displayIdx, displayIdx + 1)}
                       class="inline-flex h-5 w-5 items-center justify-center rounded text-ink hover:bg-subtle disabled:opacity-30"
                       title="Move down"
                       aria-label="Move page down"
@@ -381,29 +462,29 @@
                   {/if}
                   <button
                     type="button"
-                    onclick={() => onRotatePage(pageNum)}
+                    onclick={() => onRotatePage(origPage)}
                     class="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink"
                     title={$t.rotatePage}
-                    aria-label={`${$t.rotatePage} (${$t.pageLabel} ${pageNum})`}
+                    aria-label={`${$t.rotatePage} (${$t.pageLabel} ${displayIdx + 1})`}
                   >
                     <RotateCw size={12} strokeWidth={1.75} />
                   </button>
                   <button
                     type="button"
-                    onclick={() => onExtractPage(pageNum)}
+                    onclick={() => onExtractPage(origPage)}
                     class="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink"
                     title={$t.extractPage}
-                    aria-label={`${$t.extractPage} (${$t.pageLabel} ${pageNum})`}
+                    aria-label={`${$t.extractPage} (${$t.pageLabel} ${displayIdx + 1})`}
                   >
                     <Scissors size={12} strokeWidth={1.75} />
                   </button>
                   <button
                     type="button"
-                    onclick={() => onDeletePage(pageNum)}
+                    onclick={() => onDeletePage(origPage)}
                     disabled={pageCount <= 1}
                     class="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-accent disabled:opacity-30"
                     title={$t.deletePage}
-                    aria-label={`${$t.deletePage} (${$t.pageLabel} ${pageNum})`}
+                    aria-label={`${$t.deletePage} (${$t.pageLabel} ${displayIdx + 1})`}
                   >
                     <Trash2 size={12} strokeWidth={1.75} />
                   </button>

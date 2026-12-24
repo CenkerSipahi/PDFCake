@@ -17,7 +17,9 @@
         "Updated all 10 bilingual PDF documentation guides and README for v0.5.5."
       ],
       "fixed": [
-        "Ctrl+F search now highlights matched text directly on the page (active match highlighted) and ignores letter case and Turkish I/ı/İ differences."
+        "Ctrl+F search now highlights matched text directly on the page (active match highlighted) and ignores letter case and Turkish I/ı/İ differences.",
+        "Instant pointer-based drag-and-drop reordering in Organize Pages with zero lag, live visual swap, and auto-exit when clicking Save.",
+        "Walkthrough and palette onboarding state is now persisted in app config (onboarding-state.json) so updates never re-trigger the initial tour unless new steps are added."
       ]
     }
   },

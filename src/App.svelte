@@ -26,10 +26,12 @@
     applyAnnotations,
     checkForUpdates,
     getInitialLanguage,
+    getOnboardingState,
     getStartupFiles,
     isTauri,
     openPdfFiles,
     readPdfFile,
+    saveOnboardingState,
     savePdfBytes,
     splitPdf,
     stripMetadata,
@@ -100,10 +102,16 @@
   let startupChecked = false;
 
   const WALKTHROUGH_KEY = 'pdfcake_walkthrough_done';
+  const WALKTHROUGH_VERSION_KEY = 'pdfcake_walkthrough_version';
+  const CURRENT_WALKTHROUGH_VERSION = 1;
   const PALETTE_ONBOARD_KEY = 'pdfcake_palette_onboarded';
   const ORGANIZE_TOUR_KEY = 'pdfcake_organize_tour_done';
   const UPDATE_SNOOZE_KEY = 'pdfcake_update_snooze_until';
   const UPDATE_DISMISS_KEY = 'pdfcake_update_dismissed_ver';
+
+  let persistedWalkthroughVersion = $state(0);
+  let persistedPaletteOnboarded = $state(false);
+  let onboardingHydrated = $state(false);
 
   let languageSetupOpen = $state(false);
   let paletteSetupOpen = $state(false);
@@ -174,21 +182,55 @@
     }, 100);
   }
 
-  function shouldShowPaletteSetup(): boolean {
+  function readLocalWalkthroughVersion(): number {
     try {
-      return localStorage.getItem(PALETTE_ONBOARD_KEY) !== '1';
+      const ver = Number(localStorage.getItem(WALKTHROUGH_VERSION_KEY) || '0') || 0;
+      const legacy = localStorage.getItem(WALKTHROUGH_KEY) === '1' ? 1 : 0;
+      return Math.max(ver, legacy);
+    } catch {
+      return 0;
+    }
+  }
+
+  function readLocalPaletteOnboarded(): boolean {
+    try {
+      return localStorage.getItem(PALETTE_ONBOARD_KEY) === '1';
     } catch {
       return false;
     }
   }
 
-  function handleConfirmPaletteSetup() {
-    paletteSetupOpen = false;
+  function persistOnboarding(next: { walkthroughVersion?: number; paletteOnboarded?: boolean }) {
+    if (next.walkthroughVersion !== undefined) {
+      persistedWalkthroughVersion = Math.max(persistedWalkthroughVersion, next.walkthroughVersion);
+    }
+    if (next.paletteOnboarded !== undefined) {
+      persistedPaletteOnboarded = persistedPaletteOnboarded || next.paletteOnboarded;
+    }
     try {
-      localStorage.setItem(PALETTE_ONBOARD_KEY, '1');
+      localStorage.setItem(WALKTHROUGH_VERSION_KEY, String(persistedWalkthroughVersion));
+      if (persistedWalkthroughVersion >= 1) {
+        localStorage.setItem(WALKTHROUGH_KEY, '1');
+      }
+      if (persistedPaletteOnboarded) {
+        localStorage.setItem(PALETTE_ONBOARD_KEY, '1');
+      }
     } catch {
       // ignore
     }
+    void saveOnboardingState({
+      walkthroughVersion: persistedWalkthroughVersion,
+      paletteOnboarded: persistedPaletteOnboarded,
+    });
+  }
+
+  function shouldShowPaletteSetup(): boolean {
+    return !persistedPaletteOnboarded && !readLocalPaletteOnboarded();
+  }
+
+  function handleConfirmPaletteSetup() {
+    paletteSetupOpen = false;
+    persistOnboarding({ paletteOnboarded: true });
     setTimeout(() => {
       settingsHintCustom = {};
       settingsHintOpen = true;
@@ -196,17 +238,18 @@
   }
 
   function shouldShowWalkthrough(): boolean {
-    try {
-      return localStorage.getItem(WALKTHROUGH_KEY) !== '1';
-    } catch {
-      return false;
-    }
+    return (
+      onboardingHydrated &&
+      Math.max(persistedWalkthroughVersion, readLocalWalkthroughVersion()) <
+        CURRENT_WALKTHROUGH_VERSION
+    );
   }
 
   async function maybeStartWalkthrough() {
     if (!shouldShowWalkthrough()) return;
     if (tabs.length === 0) return;
     showingHome = false;
+    persistOnboarding({ walkthroughVersion: CURRENT_WALKTHROUGH_VERSION });
     walkthroughOpen = true;
   }
 
@@ -222,11 +265,7 @@
 
   function handleFinishWalkthrough() {
     walkthroughOpen = false;
-    try {
-      localStorage.setItem(WALKTHROUGH_KEY, '1');
-    } catch {
-      // ignore
-    }
+    persistOnboarding({ walkthroughVersion: CURRENT_WALKTHROUGH_VERSION });
   }
 
   async function handleSelectInitialLanguage(choice: Language) {
@@ -246,6 +285,29 @@
     void (async () => {
       const installerLang = await getInitialLanguage();
       const resolved = await initLanguage(installerLang);
+
+      const remoteOnboarding = await getOnboardingState();
+      const localWalkthroughVer = readLocalWalkthroughVersion();
+      const localPaletteDone = readLocalPaletteOnboarded();
+      persistedWalkthroughVersion = Math.max(
+        remoteOnboarding?.walkthroughVersion ?? 0,
+        localWalkthroughVer,
+      );
+      persistedPaletteOnboarded = Boolean(
+        remoteOnboarding?.paletteOnboarded || localPaletteDone,
+      );
+      onboardingHydrated = true;
+
+      if (
+        remoteOnboarding &&
+        (persistedWalkthroughVersion > remoteOnboarding.walkthroughVersion ||
+          (persistedPaletteOnboarded && !remoteOnboarding.paletteOnboarded))
+      ) {
+        persistOnboarding({
+          walkthroughVersion: persistedWalkthroughVersion,
+          paletteOnboarded: persistedPaletteOnboarded,
+        });
+      }
 
       if (isTauri()) {
         // Listen for single-instance "Open With" PDF paths sent from secondary launches
@@ -511,8 +573,9 @@
     const thumbnailDataUrl = await renderFirstPageThumbnailDataUrl(doc);
     recentFiles = recordRecentFile({ name, filePath, pageCount: doc.numPages, thumbnailDataUrl });
     persistSession();
-    // Show guided walkthrough the FIRST time any PDF is opened
+    // Show guided walkthrough only if the current walkthrough version hasn't been seen yet
     if (shouldShowWalkthrough() && !languageSetupOpen) {
+      persistOnboarding({ walkthroughVersion: CURRENT_WALKTHROUGH_VERSION });
       setTimeout(() => {
         walkthroughOpen = true;
       }, 120);
@@ -714,13 +777,10 @@
     }
   }
 
-  async function handleReorderPages(fromPage: number, toPage: number) {
-    if (!activeTab || fromPage === toPage) return;
+  async function handleApplyPageOrder(order: number[]): Promise<boolean> {
+    if (!activeTab || order.length !== activeTab.pageCount) return false;
+    if (order.every((p, idx) => p === idx + 1)) return false;
     try {
-      const order = Array.from({ length: activeTab.pageCount }, (_, i) => i + 1);
-      const [moved] = order.splice(fromPage - 1, 1);
-      order.splice(toPage - 1, 0, moved);
-
       const pageRemap = new Map<number, number>();
       order.forEach((orig, idx) => pageRemap.set(orig, idx + 1));
 
@@ -733,12 +793,28 @@
       await replaceTabBytes(activeTab.id, nextBytes, {
         dirty: true,
         annotations: nextAnnotations,
-        currentPage: toPage,
+        currentPage: 1,
       });
       showStatus($t.statusReordered);
+      return true;
     } catch {
       showStatus($t.errorSave, true);
+      return false;
     }
+  }
+
+  async function handleSaveOrganize(order: number[]) {
+    await handleApplyPageOrder(order);
+    await handleSave(false);
+    organizeMode = false;
+  }
+
+  async function handleReorderPages(fromPage: number, toPage: number) {
+    if (!activeTab || fromPage === toPage) return;
+    const order = Array.from({ length: activeTab.pageCount }, (_, i) => i + 1);
+    const [moved] = order.splice(fromPage - 1, 1);
+    order.splice(toPage - 1, 0, moved);
+    await handleApplyPageOrder(order);
   }
 
   async function handleExtractSinglePage(pageNum: number) {
@@ -1381,7 +1457,8 @@
         outline={activeOutline}
         rotationByPage={activeTab?.rotationByPage ?? {}}
         {organizeMode}
-        onSaveOrganize={() => void handleSave(false)}
+        onSaveOrganize={handleSaveOrganize}
+        onApplyPageOrder={(order) => void handleApplyPageOrder(order)}
         onJumpPage={handleJumpPage}
         onRotatePage={handleRotatePage}
         onDeletePage={handleDeletePage}

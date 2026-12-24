@@ -1162,6 +1162,34 @@ pub struct PageDiffResult {
     pub deletions: u32,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnboardingState {
+    pub walkthrough_version: u32,
+    pub palette_onboarded: bool,
+}
+
+#[tauri::command]
+pub fn get_onboarding_state() -> OnboardingState {
+    let Some(dir) = app_config_dir() else {
+        return OnboardingState::default();
+    };
+    let Ok(raw) = fs::read_to_string(dir.join("onboarding-state.json")) else {
+        return OnboardingState::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn save_onboarding_state(state: OnboardingState) -> Result<(), String> {
+    let dir = app_config_dir().ok_or_else(|| "Unable to resolve app config directory".to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config directory: {e}"))?;
+    let json = serde_json::to_string_pretty(&state)
+        .map_err(|e| format!("Failed to serialize onboarding state: {e}"))?;
+    fs::write(dir.join("onboarding-state.json"), json)
+        .map_err(|e| format!("Failed to write onboarding state: {e}"))
+}
+
 #[tauri::command]
 pub fn get_initial_language() -> Option<String> {
     let dir = app_config_dir()?;
