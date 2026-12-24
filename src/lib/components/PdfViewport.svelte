@@ -17,6 +17,7 @@
     Move,
     PenTool,
     Pencil,
+    Presentation,
     RotateCw,
     Search,
     ShieldOff,
@@ -79,6 +80,9 @@
     activeSignatureUrl: string;
     bookView: boolean;
     gapless?: boolean;
+    presentationMode?: boolean;
+    presentationShortcut?: string;
+    onEnterPresentation?: () => void;
     editFontSize?: number;
     editBold?: boolean;
     editColor?: string;
@@ -120,6 +124,9 @@
     activeSignatureUrl,
     bookView,
     gapless = false,
+    presentationMode = false,
+    presentationShortcut = 'F12',
+    onEnterPresentation,
     editFontSize = 14,
     editBold = false,
     editColor = '#BA1200',
@@ -607,7 +614,8 @@
         0,
         scrollEl.scrollTop + (el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top) - 16,
       );
-      scrollEl.scrollTo({ top: targetTop, behavior: instant ? 'auto' : 'smooth' });
+      const targetLeft = Math.max(0, (scrollEl.scrollWidth - scrollEl.clientWidth) / 2);
+      scrollEl.scrollTo({ top: targetTop, left: targetLeft, behavior: instant ? 'auto' : 'smooth' });
     }
     if (!visiblePages.includes(pageNum)) {
       visiblePages = [pageNum];
@@ -621,13 +629,13 @@
   export function getContainerSize(): { width: number; height: number } {
     if (scrollEl) {
       return {
-        width: Math.max(320, scrollEl.clientWidth - 48),
-        height: Math.max(260, scrollEl.clientHeight - 40),
+        width: Math.max(320, scrollEl.clientWidth - (presentationMode ? 32 : 48)),
+        height: Math.max(260, scrollEl.clientHeight - (presentationMode ? 94 : 40)),
       };
     }
     return {
-      width: Math.max(480, window.innerWidth - 360),
-      height: Math.max(360, window.innerHeight - 140),
+      width: Math.max(480, window.innerWidth - (presentationMode ? 32 : 360)),
+      height: Math.max(360, window.innerHeight - (presentationMode ? 94 : 140)),
     };
   }
 
@@ -1308,8 +1316,9 @@
       </footer>
     </div>
   {:else}
-    <!-- Active tool hint or queued redactions banner -->
-    {#if queuedRedactions > 0}
+    <!-- Active tool hint or queued redactions banner (hidden in presentation mode) -->
+    {#if !presentationMode}
+      {#if queuedRedactions > 0}
       <div class="flex h-8 shrink-0 items-center justify-center gap-3 border-b border-accent/40 bg-accent-soft px-3 text-xs text-ink">
         <span class="font-medium">
           {queuedRedactions} {$t.applyRedactionsBanner}
@@ -1411,15 +1420,17 @@
           </button>
         </div>
       </div>
-    {:else if toolHint(activeTool)}
-      <div class="flex h-7 shrink-0 items-center justify-center border-b border-line bg-surface/90 px-3 text-[11px] text-ink-muted">
-        {toolHint(activeTool)}
-      </div>
+      {:else if toolHint(activeTool)}
+        <div class="flex h-7 shrink-0 items-center justify-center border-b border-line bg-surface/90 px-3 text-[11px] text-ink-muted">
+          {toolHint(activeTool)}
+        </div>
+      {/if}
     {/if}
 
     <!-- DOCKED Flex Layout: Left Rail | Scrollable Page Canvas | Right Rail (NEVER overlaps PDF!) -->
     <div class="relative flex min-h-0 flex-1 overflow-hidden">
       <!-- Docked Left Quick-Tools Rail -->
+      {#if !presentationMode}
       <div
         data-tour="left-rail"
         class="relative z-20 flex w-11 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2"
@@ -1596,13 +1607,17 @@
           <Trash2 size={14} strokeWidth={1.8} />
         </button>
       </div>
+      {/if}
 
       <!-- Virtualized Scrollable Page Canvas -->
       <div
         bind:this={scrollEl}
         data-pdf-scroll
         onscroll={scheduleRecomputeVisible}
-        class="min-h-0 min-w-0 flex-1 overflow-auto px-6 py-5"
+        class={[
+          'min-h-0 min-w-0 flex-1 overflow-auto',
+          presentationMode ? 'px-4 pb-20 pt-3' : 'px-6 py-5',
+        ].join(' ')}
       >
         <div
           class={[
@@ -1633,23 +1648,25 @@
                 class={`block h-full w-full bg-white ${filterClass}`}
               ></canvas>
 
-              <!-- Selectable PDF.js TextLayer (active in cursor, highlight:text, OR edit-text mode) -->
+              <!-- Selectable PDF.js TextLayer (active in cursor, presentation, highlight:text, OR edit-text mode) -->
               <div
                 use:registerTextLayer={pageNum}
                 role="presentation"
-                onmouseup={(e) => handleTextLayerMouseUp(pageNum, e)}
+                onmouseup={(e) => {
+                  if (!presentationMode) handleTextLayerMouseUp(pageNum, e);
+                }}
                 class="pdfcake-text-layer"
-                class:pointer-events-auto={activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
-                class:pointer-events-none={activeTool !== 'cursor' && activeTool !== 'edit-text' && !(activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-auto={presentationMode || activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-none={!presentationMode && activeTool !== 'cursor' && activeTool !== 'edit-text' && !(activeTool === 'highlight' && hlMode === 'text')}
               ></div>
 
               <!-- Annotation overlay -->
               <div
                 class="absolute inset-0 z-10 select-none"
-                class:pointer-events-none={activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
-                class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature'}
-                class:cursor-text={activeTool === 'text'}
-                class:cursor-copy={activeTool === 'note'}
+                class:pointer-events-none={presentationMode || activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:cursor-crosshair={!presentationMode && (activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature')}
+                class:cursor-text={!presentationMode && activeTool === 'text'}
+                class:cursor-copy={!presentationMode && activeTool === 'note'}
                 role="presentation"
                 onpointerdown={(e) => handleOverlayPointerDown(pageNum, e)}
                 onpointermove={(e) => handleOverlayPointerMove(pageNum, e)}
@@ -1870,6 +1887,7 @@
                           commitInlineDraft();
                         } else if (e.key === 'Escape') {
                           e.preventDefault();
+                          e.stopPropagation();
                           inlineDraft = null;
                         }
                       }}
@@ -1898,6 +1916,7 @@
       </div>
 
       <!-- Docked Right Utility Rail -->
+      {#if !presentationMode}
       <div
         data-tour="right-rail"
         class="relative z-20 flex w-12 shrink-0 flex-col items-center justify-between border-l border-line bg-surface py-2"
@@ -1927,6 +1946,15 @@
             aria-label={gapless ? $t.spacedMode : $t.gaplessMode}
           >
             <AlignJustify size={14} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onclick={() => onEnterPresentation?.()}
+            class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+            title={`${$t.presentationMode} (${presentationShortcut})`}
+            aria-label={$t.presentationMode}
+          >
+            <Presentation size={14} strokeWidth={1.8} />
           </button>
         </div>
 
@@ -2042,6 +2070,7 @@
           </button>
         </div>
       </div>
+      {/if}
 
       <!-- Inline Ctrl+F Search Bar + Match Results List -->
       {#if searchOpen}
@@ -2055,6 +2084,7 @@
               oninput={handleSearchInput}
               onkeydown={(e) => {
                 if (e.key === 'Escape') {
+                  e.stopPropagation();
                   onCloseSearch();
                 } else if (e.key === 'Enter') {
                   e.preventDefault();

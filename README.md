@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3 License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.5.7%20Stable-1F242D.svg" alt="Version 0.5.7 Stable" />
+  <img src="https://img.shields.io/badge/Version-0.5.8%20Stable-1F242D.svg" alt="Version 0.5.8 Stable" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -74,6 +74,7 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 - **Eye-Comfort Reading Filter (`Shift+I` — 3 Modes):** PDFCake's signature feature for comfortable long-session reading — press **`Shift+I`** (or click the eye icon) to cycle smoothly between **Original**, **Warm Sepia**, and **Soft Invert** without altering the underlying PDF. Reduces glare and eye strain during day or night reading!
 - **Slate Dark Mode & 4 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of four palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*); change anytime in **Settings → Customization**.
 - **Single-Element Eraser & Locked Text Highlights:** Text-selected highlights stay anchored in place so you never accidentally drag them. Use the new **Eraser** tool on the left rail to delete only the exact highlight, note, drawing, text, or signature you left-click (undoable with `Ctrl+Z`).
+- **Fullscreen Presentation Mode (`F12` / `⌘L`):** Launch right below the Reading Mode toggle in the right utility rail — smooth vertical scrolling, automatic portrait & landscape fit-to-page (re-fits on sidebar toggle or resize), centered bottom controls (page arrows, zoom, fit page, 3-mode `Shift+I` reading filter, exit), collapsible left preview sidebar (`Ctrl+B` / `⌘B`), and a bottom-right 5-second shrinking exit breadcrumb (3× faster on hover, instant dismiss on click).
 - **In-App 1-Click Update Installer & Smart Notifications:** Checks **once per app launch** (no background polling), highlights the titlebar notification bell, and opens a 3-option startup popup (*Install update*, *Remind in 2 days*, *Don't remind me*) with a clean localized changelog (`locales/changelog.{en,tr}.json`). All external GitHub links open reliably in your system browser via a safe HTTPS-only native opener.
 - **Embedded PDF Text Editing & Organize Pages Mode:** Click **Edit PDF text** in the Edit sub-ribbon to replace embedded lines in place, or switch to **Organize** mode to reorder pages via instant zero-lag pointer drag-and-drop or up/down buttons (strictly active in Organize mode; auto-exits on **Save**). The left preview sidebar automatically scrolls to follow the active page, and the replayable **Tools Tour** lives in **Settings → General**.
 - **Practical PDF Tools:** Merge, split, compress, export images, **Page Numbers**, **Crop margins**, **Grayscale**, and **2-Up sheet layout** — all 100% local.
@@ -172,6 +173,7 @@ See [FEATURES.pdf (EN)](docs/en/FEATURES.pdf), [OZELLIKLER.pdf (TR)](docs/tr/OZE
 | `↑` / `↓` | Scroll active PDF vertically |
 | `PageUp` / `PageDown` | Previous / Next page |
 | `←` / `→` | Previous / Next page (single-page view) |
+| `F12` / `⌘L` | Toggle fullscreen Presentation Mode (`ESC` to exit) |
 | `Shift+I` | Cycle reading filter (`Original` → `Warm sepia` → `Soft invert`) |
 | `Esc` | Close open palette, modal, or search bar |
 

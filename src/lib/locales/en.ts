@@ -446,6 +446,13 @@ export const en = {
   statusCropped: 'Cropped PDF opened in a new tab.',
   statusGrayscale: 'Grayscale PDF opened in a new tab.',
   statusTwoUp: '2-Up PDF opened in a new tab.',
+  presentationMode: 'Presentation mode',
+  exitPresentation: 'Exit presentation',
+  presentationFitPage: 'Fit page',
+  presentationBreadcrumb: 'Presentation mode · Press ESC or {key} to exit',
+  presentationDismissHint: 'Click to dismiss',
+  prevPage: 'Previous page',
+  nextPage: 'Next page',
 } as const;
 
 export type TranslationKey = keyof typeof en;

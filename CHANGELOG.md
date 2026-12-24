@@ -17,6 +17,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.8] - 2026-12-24 (Stable)
+
+### Added
+
+- **Presentation Mode (`PresentationOverlay.svelte`, `PdfViewport.svelte`, `App.svelte`, `capabilities/default.json`):** Added a fullscreen Presentation Mode button right below the Reading Mode toggle in the right utility rail with platform-aware shortcuts (`F12` on Windows/Linux, `⌘L` on macOS). Includes smooth vertical scrolling, centered bottom controls (Previous/Next page arrows, page count, Zoom In/Out, Fit Page, Eye-Comfort Reading Filter `Shift+I`, Exit), collapsible left preview sidebar (`PanelLeft` / `Ctrl+B`), automatic portrait & landscape fit-to-page on entry/sidebar-toggle/resize, and a bottom-right 5-second shrinking exit breadcrumb (3× faster on hover, instant dismiss on click).
+
+### Fixed & Audited
+
+- **Independent Review Hardening (`code-reviewer` + `unslop-engineer`):** Added async fullscreen transition locking and tab-close/Home exit guards, `stopPropagation()` on nested `Escape` handlers (Search, Command Palette, inline notes), exact `94px` floored fit-to-page height calculation (no spurious scrollbars), horizontal centering on page change, responsive breadcrumb/toast positioning (`bottom-16 xl:bottom-4`), proper `prevPage`/`nextPage` accessibility labels, and WCAG AA contrast updates.
+
+---
+
 ## [0.5.7] - 2026-12-24 (Stable)
 
 ### Fixed

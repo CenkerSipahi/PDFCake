@@ -448,4 +448,11 @@ export const tr: Record<TranslationKey, string> = {
   statusCropped: 'Kırpılmış PDF yeni sekmede açıldı.',
   statusGrayscale: 'Gri tonlamalı PDF yeni sekmede açıldı.',
   statusTwoUp: '2-Up PDF yeni sekmede açıldı.',
+  presentationMode: 'Sunum modu',
+  exitPresentation: 'Sunumdan çık',
+  presentationFitPage: 'Sayfayı sığdır',
+  presentationBreadcrumb: 'Sunum modu · Çıkmak için ESC veya {key} tuşuna basın',
+  presentationDismissHint: 'Kapatmak için tıklayın',
+  prevPage: 'Önceki sayfa',
+  nextPage: 'Sonraki sayfa',
 };

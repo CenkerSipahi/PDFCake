@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.5.8",
+    "date": "2026-12-24",
+    "sections": {
+      "added": [
+        "Fullscreen Presentation Mode below the Reading Mode icon (F12 on Windows/Linux, Cmd+L on macOS) with portrait/landscape auto-fit, bottom page/zoom/reading-filter controls, collapsible left preview sidebar, and a 5-second shrinking exit breadcrumb (3x faster on hover, click to dismiss)."
+      ],
+      "fixed": [
+        "Hardened Presentation Mode transitions against async races, nested Escape conflicts, scrollbar rounding, horizontal alignment, narrow-screen overlap, and accessibility contrast."
+      ]
+    }
+  },
+  {
     "version": "0.5.7",
     "date": "2026-12-24",
     "sections": {

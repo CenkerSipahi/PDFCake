@@ -169,6 +169,7 @@
     const count = parsedJumpPage !== null ? 1 : filteredCommands.length;
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       onClose();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();

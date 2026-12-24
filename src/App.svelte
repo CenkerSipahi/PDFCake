@@ -10,6 +10,7 @@
   import PageToolsModal, { type ToolsTab } from './lib/components/PageToolsModal.svelte';
   import PaletteSetupModal from './lib/components/PaletteSetupModal.svelte';
   import PdfViewport, { type InteractiveWatermarkDraft } from './lib/components/PdfViewport.svelte';
+  import PresentationOverlay from './lib/components/PresentationOverlay.svelte';
   import ProtectModal, { type ProtectTab } from './lib/components/ProtectModal.svelte';
   import SettingsHintOverlay from './lib/components/SettingsHintOverlay.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
@@ -119,6 +120,168 @@
   let settingsHintCustom = $state<{ title?: string; body?: string }>({});
   let walkthroughOpen = $state(false);
   let organizeMode = $state(false);
+  let presentationMode = $state(false);
+  let presentationTransitioning = false;
+  let prePresentationSnapshot: {
+    tabId: string;
+    zoom: number;
+    bookView: boolean;
+    wasFullscreen: boolean;
+  } | null = null;
+  let presentationFitTimer: ReturnType<typeof setTimeout> | null = null;
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+  const presentationShortcut = isMac ? '⌘L' : 'F12';
+  const sidebarShortcut = isMac ? '⌘B' : 'Ctrl+B';
+
+  async function fitPresentationPage(targetPage?: number) {
+    if (!activeTab || !activeDoc) return;
+    const p = targetPage ?? activeTab.currentPage;
+    try {
+      const dims = await getPageDimensions(
+        activeDoc,
+        p,
+        activeTab.rotationByPage[p] ?? 0,
+      );
+      const avail = viewportRef?.getContainerSize() ?? {
+        width: Math.max(480, window.innerWidth - 32),
+        height: Math.max(360, window.innerHeight - 94),
+      };
+      const rawFit = Math.min(
+        avail.width / Math.max(1, dims.width),
+        avail.height / Math.max(1, dims.height),
+      );
+      // Floor to avoid rounding past viewport bounds and producing scrollbars on fit
+      const fit = Math.min(2.5, Math.max(0.15, Math.floor(rawFit * 100) / 100));
+      handleZoomChange(fit);
+    } catch {
+      // ignore if doc swapped mid-transition
+    }
+  }
+
+  // Re-fit page cleanly when toggling sidebar or resizing window during Presentation Mode
+  $effect(() => {
+    void sidebarOpen;
+    if (!presentationMode) return;
+    const page = activeTab?.currentPage;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (presentationMode) void fitPresentationPage(page);
+      });
+    });
+  });
+
+  $effect(() => {
+    if (!presentationMode || typeof window === 'undefined') return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onResize = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (presentationMode) void fitPresentationPage(activeTab?.currentPage);
+      }, 120);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  });
+
+  async function enterPresentationMode() {
+    if (!activeTab || showingHome || presentationMode || presentationTransitioning) return;
+    presentationTransitioning = true;
+    const entryTabId = activeTab.id;
+    const currentZoom = activeTab.zoom;
+    const anchorPage = activeTab.currentPage;
+    const prevBookView = bookView;
+    let wasFullscreen = false;
+    try {
+      if (isTauri()) {
+        try {
+          const { getCurrentWindow } = await import('@tauri-apps/api/window');
+          const win = getCurrentWindow();
+          wasFullscreen = await win.isFullscreen();
+          if (!wasFullscreen) {
+            await win.setFullscreen(true);
+          }
+        } catch {
+          // ignore if fullscreen denied
+        }
+      }
+      // Guard against tab close / home switch happening while awaiting fullscreen
+      if (activeTabId !== entryTabId || showingHome) {
+        if (isTauri() && !wasFullscreen) {
+          try {
+            const { getCurrentWindow } = await import('@tauri-apps/api/window');
+            await getCurrentWindow().setFullscreen(false);
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+      organizeMode = false;
+      editRibbonOpen = false;
+      paletteOpen = false;
+      searchOpen = false;
+      prePresentationSnapshot = {
+        tabId: entryTabId,
+        zoom: currentZoom,
+        bookView: prevBookView,
+        wasFullscreen,
+      };
+      bookView = false;
+      presentationMode = true;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (presentationMode) void fitPresentationPage(anchorPage);
+        });
+      });
+      if (presentationFitTimer) clearTimeout(presentationFitTimer);
+      presentationFitTimer = setTimeout(() => {
+        presentationFitTimer = null;
+        if (presentationMode) void fitPresentationPage(anchorPage);
+      }, 220);
+    } finally {
+      presentationTransitioning = false;
+    }
+  }
+
+  async function exitPresentationMode() {
+    if (!presentationMode || presentationTransitioning) return;
+    presentationTransitioning = true;
+    if (presentationFitTimer) {
+      clearTimeout(presentationFitTimer);
+      presentationFitTimer = null;
+    }
+    const snap = prePresentationSnapshot;
+    prePresentationSnapshot = null;
+    presentationMode = false;
+    try {
+      if (isTauri() && !snap?.wasFullscreen) {
+        try {
+          const { getCurrentWindow } = await import('@tauri-apps/api/window');
+          await getCurrentWindow().setFullscreen(false);
+        } catch {
+          // ignore
+        }
+      }
+      bookView = snap?.bookView ?? false;
+      if (snap && activeTab && activeTab.id === snap.tabId) {
+        const restoreZoom = snap.zoom;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!presentationMode && activeTabId === snap.tabId) {
+              handleZoomChange(restoreZoom);
+            }
+          });
+        });
+      }
+    } finally {
+      presentationTransitioning = false;
+    }
+  }
   let toolTourOpen = $state(false);
   let toolTourMode = $state<'organize' | 'full'>('full');
   let availableUpdate = $state<UpdateInfo | null>(null);
@@ -735,6 +898,9 @@
 
     if (activeTabId === id) {
       const fallback = remaining[Math.max(0, idx - 1)] ?? null;
+      if (!fallback && presentationMode) {
+        void exitPresentationMode();
+      }
       activeTabId = fallback ? fallback.id : null;
       await activateTabDocument(fallback);
     }
@@ -1175,6 +1341,7 @@
         void handleOpenSample();
         break;
       case 'home':
+        if (presentationMode) void exitPresentationMode();
         showingHome = true;
         break;
       case 'merge':
@@ -1202,7 +1369,7 @@
         certSignOpen = true;
         break;
       case 'book-view':
-        bookView = !bookView;
+        if (!presentationMode) bookView = !bookView;
         break;
       case 'check-updates':
         updateOpen = true;
@@ -1399,6 +1566,38 @@
       }
     }
 
+    const hasOpenModal =
+      paletteOpen ||
+      toolsOpen ||
+      metadataOpen ||
+      formsOpen ||
+      signatureOpen ||
+      protectOpen ||
+      editStudioOpen ||
+      compareOpen ||
+      batchOpen ||
+      convertOpen ||
+      certSignOpen ||
+      updateOpen ||
+      updateNoticeOpen ||
+      settingsOpen ||
+      Boolean(passwordPrompt) ||
+      walkthroughOpen ||
+      toolTourOpen ||
+      settingsHintOpen;
+
+    if (!isEditing && !showingHome && activeTab && !hasOpenModal) {
+      const isTogglePresentation =
+        (!isMac && event.key === 'F12' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) ||
+        (isMac && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && key === 'l');
+      if (isTogglePresentation) {
+        event.preventDefault();
+        if (presentationMode) void exitPresentationMode();
+        else void enterPresentationMode();
+        return;
+      }
+    }
+
     if (!isEditing && event.shiftKey && !mod && key === 'i') {
       event.preventDefault();
       handleCycleFilter();
@@ -1418,9 +1617,17 @@
       else if (convertOpen) convertOpen = false;
       else if (certSignOpen) certSignOpen = false;
       else if (updateOpen) updateOpen = false;
+      else if (updateNoticeOpen) updateNoticeOpen = false;
       else if (settingsOpen) settingsOpen = false;
       else if (passwordPrompt) passwordPrompt = null;
+      else if (walkthroughOpen) walkthroughOpen = false;
+      else if (toolTourOpen) toolTourOpen = false;
+      else if (settingsHintOpen) settingsHintOpen = false;
       else if (searchOpen) searchOpen = false;
+      else if (presentationMode) {
+        event.preventDefault();
+        void exitPresentationMode();
+      }
     }
   }
 </script>
@@ -1453,6 +1660,7 @@
 />
 
 <div class="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink">
+  {#if !presentationMode}
   <TopBar
     {tabs}
     {activeTab}
@@ -1519,6 +1727,7 @@
     onStartTour={() => void handleStartTourManually()}
     onOpenSettings={() => (settingsOpen = true)}
   />
+  {/if}
 
   <div class="flex min-h-0 flex-1 overflow-hidden">
     {#if !showingHome && activeTab}
@@ -1530,7 +1739,7 @@
         currentPage={activeTab?.currentPage ?? 1}
         outline={activeOutline}
         rotationByPage={activeTab?.rotationByPage ?? {}}
-        {organizeMode}
+        organizeMode={presentationMode ? false : organizeMode}
         onSaveOrganize={handleSaveOrganize}
         onApplyPageOrder={(order) => void handleApplyPageOrder(order)}
         onJumpPage={handleJumpPage}
@@ -1554,6 +1763,9 @@
       {activeSignatureUrl}
       {bookView}
       {gapless}
+      {presentationMode}
+      {presentationShortcut}
+      onEnterPresentation={() => void enterPresentationMode()}
       {editFontSize}
       {editBold}
       {editColor}
@@ -1589,11 +1801,34 @@
     />
   </div>
 
+  {#if presentationMode && activeTab && !showingHome}
+    <PresentationOverlay
+      currentPage={activeTab.currentPage}
+      pageCount={activeTab.pageCount}
+      zoom={activeTab.zoom}
+      {readingFilter}
+      {sidebarOpen}
+      shortcutLabel={presentationShortcut}
+      {sidebarShortcut}
+      onPrevPage={() => handleJumpPage(activeTab.currentPage - 1)}
+      onNextPage={() => handleJumpPage(activeTab.currentPage + 1)}
+      onZoomIn={() => handleZoomChange(Number(Math.min(3, activeTab.zoom + 0.15).toFixed(2)))}
+      onZoomOut={() => handleZoomChange(Number(Math.max(0.15, activeTab.zoom - 0.15).toFixed(2)))}
+      onFitPage={() => void fitPresentationPage(activeTab.currentPage)}
+      onCycleFilter={handleCycleFilter}
+      onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+      onExit={() => void exitPresentationMode()}
+    />
+  {/if}
+
   {#if toast}
     <div
       role="status"
       aria-live="polite"
-      class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg border px-3.5 py-2 text-xs font-medium shadow-popover"
+      class={[
+        'fixed left-1/2 z-50 -translate-x-1/2 rounded-lg border px-3.5 py-2 text-xs font-medium shadow-popover',
+        presentationMode ? 'bottom-16' : 'bottom-4',
+      ].join(' ')}
       class:border-accent={toast.isError}
       class:bg-accent-soft={toast.isError}
       class:text-ink={true}
