@@ -29,6 +29,31 @@
 
 ---
 
+## Install & OS Security Warnings (Windows / macOS / Linux)
+
+> **Why do Windows SmartScreen or macOS Gatekeeper show a warning?**
+> PDFCake is a **free, independent, early-stage open-source project**. It is not yet signed with paid Windows Authenticode or Apple Developer ID (`$99/yr`) certificates. I applied to the **[SignPath Foundation](https://signpath.org/)** free open-source code signing program, but the application was **not accepted yet because the project is still new and hasn't reached their required level of public adoption/notoriety**. I plan to reapply once the community grows — starring the repo or sharing it genuinely helps!
+
+**Why you can trust and verify PDFCake:**
+- **100% Open Source (GNU GPLv3):** Every line of Rust and frontend code is public in this repository.
+- **Transparent GitHub Actions Builds:** Every installer on [GitHub Releases](https://github.com/CenkerSipahi/PDFCake/releases) is built directly from tagged source code by the public [`.github/workflows/release.yml`](.github/workflows/release.yml) workflow — not from a private machine. You can also build it yourself from source (see [setup instructions](#rust--tauri-v2-setup--build-instructions)).
+- **100% Local & Zero Telemetry:** Your PDFs never leave your device. No accounts, no cloud uploads, no ads, no analytics.
+
+### How to Open on Each Platform
+
+| OS | What You May See | How to Open Safely |
+| :--- | :--- | :--- |
+| **Windows** | SmartScreen: *"Windows protected your PC"* (*"Windows kişisel bilgisayarınızı korudu"*) | Click **More info** → **Run anyway** (**Ek bilgi** → **Yine de çalıştır**). |
+| **macOS** | Gatekeeper: *"`PDFCake` is damaged and can't be opened. You should move it to the Trash."* (*"`PDFCake` hasar görmüş olduğu için açılamıyor."*) | The app is **not actually damaged** — macOS quarantines unsigned browser downloads. Drag `PDFCake.app` into **Applications**, then run `xattr -cr /Applications/PDFCake.app` once in **Terminal**. |
+| **Linux** | AppImage not executable by default | Run `chmod +x PDFCake_*.AppImage` (or install `.deb` / `.rpm` via your package manager). |
+
+```bash
+# macOS (run once after moving PDFCake.app to Applications)
+xattr -cr /Applications/PDFCake.app
+```
+
+---
+
 ## Documentation Hub / Dokümantasyon (PDF)
 
 | Language | How It Works | Features | Acrobat Comparison |
@@ -262,15 +287,15 @@ PDFCake follows a strict **Version & Release Preservation Policy** so users and 
 1. **Milestone Git Tags (`v*`):** Every released milestone is tagged in Git using Semantic Versioning prefixed with `v` (for example, `v0.1.0`).
 2. **Permanent GitHub Releases:** Every `v*` tag is permanently preserved on [GitHub Releases](https://github.com/CenkerSipahi/PDFCake/releases) with release notes matching [`CHANGELOG.md`](CHANGELOG.md). Old releases are never deleted.
 3. **Cross-Platform Installers:** Each milestone release publishes native desktop installers built via Tauri v2 (`bundle.targets: "all"`):
-   - **Windows:** `.msi` / `.exe` *(unsigned open-source builds may show a Windows SmartScreen notice until Authenticode signing / SignPath OSS enrollment is active — CI workflow `.github/workflows/release.yml` already supports `CODESIGN_PFX_BASE64`)*
-   - **macOS:** `.dmg`
+   - **Windows:** `.msi` / `.exe` *(unsigned open-source builds may trigger a Windows SmartScreen prompt until code signing is active — see [Install & OS Security Warnings](#install--os-security-warnings-windows--macos--linux); `.github/workflows/release.yml` already supports `CODESIGN_PFX_BASE64` and SignPath)*
+   - **macOS:** `.dmg` *(unsigned builds show a Gatekeeper quarantine notice until notarized — run `xattr -cr /Applications/PDFCake.app` once after installing)*
    - **Linux:** `.AppImage` / `.deb` / `.rpm`
 
 ---
 
 ## Code Signing Policy & Privacy
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). *(Application submitted — currently pending SignPath Foundation approval.)*
+- **Current Code Signing Status:** PDFCake is currently distributed **unsigned**. An application to the **[SignPath Foundation](https://signpath.org/)** free open-source code signing program was submitted, and was **declined for now due to the project being early-stage with limited public adoption/reputation**. The project plans to reapply as adoption grows. *(`.github/workflows/release.yml` already retains the SignPath and Authenticode hooks so signed releases can be enabled cleanly once approved.)*
 
 - **Maintainer / Committers & Reviewers:** [Cenker Sipahi](https://github.com/CenkerSipahi) (sole project owner and release approver).
 - **Development Transparency:** PDFCake is built with AI-assisted development tooling; every change, release artifact, and dependency is reviewed, tested, and approved by the maintainer before publication.
