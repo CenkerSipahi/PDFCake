@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.5.9",
+    "date": "2026-12-25",
+    "sections": {
+      "fixed": [
+        "Fixed Windows 'Open With' / default-app PDF launching by aligning the single-instance event payload to string arrays and opening multiple files sequentially.",
+        "Added UTF-8 byte-safe path normalization for Turkish characters, quoted paths, file:// URIs, and relative paths while rejecting '..' traversal.",
+        "Preserved real symbolic link rejection on Windows while allowing OneDrive Files On-Demand cloud placeholders to open normally.",
+        "Moved external open and drag-and-drop listeners ahead of startup initialization and switched read_pdf_file to Tauri binary IPC responses.",
+        "Enabled automatic update detection from v0.5.8 installs and retained 4-part SemVer comparison so future hotfix tags (x.y.z.n) are detected automatically."
+      ]
+    }
+  },
+  {
     "version": "0.5.8",
     "date": "2026-12-24",
     "sections": {

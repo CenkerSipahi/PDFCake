@@ -13,3 +13,15 @@ Thumbs.db
 *.p12
 *.key
 *.pem
+
+# Local drafts, marketing exports, and social media kits (kept on disk, excluded from Git)
+docs/social/
+public/brand/concepts/
+public/brand/installer-concepts/
+docs/en/MARKETING.pdf
+docs/tr/PAZARLAMA.pdf
+docs/en/WHY_RUST.pdf
+docs/tr/NEDEN_RUST.pdf
+docs/assets/studio-edit.png
+docs/assets/tools-cert-sign.png
+docs/assets/tools-protect.png

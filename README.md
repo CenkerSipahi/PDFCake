@@ -24,7 +24,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.5.3 realistic walkthrough demo" width="840" />
+  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake interactive walkthrough demo" width="840" />
 </p>
 
 ---
@@ -75,12 +75,12 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 - **Slate Dark Mode & 4 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of four palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*); change anytime in **Settings → Customization**.
 - **Single-Element Eraser & Locked Text Highlights:** Text-selected highlights stay anchored in place so you never accidentally drag them. Use the new **Eraser** tool on the left rail to delete only the exact highlight, note, drawing, text, or signature you left-click (undoable with `Ctrl+Z`).
 - **Fullscreen Presentation Mode (`F12` / `⌘L`):** Launch right below the Reading Mode toggle in the right utility rail — smooth vertical scrolling, automatic portrait & landscape fit-to-page (re-fits on sidebar toggle or resize), centered bottom controls (page arrows, zoom, fit page, 3-mode `Shift+I` reading filter, exit), collapsible left preview sidebar (`Ctrl+B` / `⌘B`), and a bottom-right 5-second shrinking exit breadcrumb (3× faster on hover, instant dismiss on click).
-- **In-App 1-Click Update Installer & Smart Notifications:** Checks **once per app launch** (no background polling), highlights the titlebar notification bell, and opens a 3-option startup popup (*Install update*, *Remind in 2 days*, *Don't remind me*) with a clean localized changelog (`locales/changelog.{en,tr}.json`). All external GitHub links open reliably in your system browser via a safe HTTPS-only native opener.
+- **In-App 1-Click Update Installer & Smart Notifications:** Checks **once per app launch** (no background polling), highlights the titlebar notification bell, and opens a 3-option startup popup (*Install update*, *Remind in 2 days*, *Don't remind me*) with a clean localized changelog (`locales/changelog.{en,tr}.json`) and **4-part version comparison** (`x.y.z.n`) so hotfix releases are detected automatically. All external GitHub links open reliably in your system browser via a safe HTTPS-only native opener.
 - **Embedded PDF Text Editing & Organize Pages Mode:** Click **Edit PDF text** in the Edit sub-ribbon to replace embedded lines in place, or switch to **Organize** mode to reorder pages via instant zero-lag pointer drag-and-drop or up/down buttons (strictly active in Organize mode; auto-exits on **Save**). The left preview sidebar automatically scrolls to follow the active page, and the replayable **Tools Tour** lives in **Settings → General**.
 - **Practical PDF Tools:** Merge, split, compress, export images, **Page Numbers**, **Crop margins**, **Grayscale**, and **2-Up sheet layout** — all 100% local.
 - **Turkish-Safe `Ctrl+F` Search Highlighting:** Case-insensitive and Turkish `İ`/`I`/`ı`/`i` tolerant matching with direct yellow/orange highlights on the PDF text layer.
 - **Landscape Auto-Fit, Tab Reordering & Scroll Memory:** Wide landscape PDFs auto-fit both width and height (minimum zoom down to `15%`), open tabs can be dragged to reorder live in the titlebar, switching tabs or returning from Home preserves exact scroll positions, and Fit-to-Width / zoom stay anchored on your current page.
-- **Single-Instance IPC & Window-Wide Drag-and-Drop:** Opening a PDF via Windows **"Open With"** or dropping a `.pdf` anywhere onto the window opens it immediately in a **new tab** inside your existing running instance (`tauri-plugin-single-instance` + native OS `onDragDropEvent`).
+- **Single-Instance "Open With" IPC, Binary Loading & Drag-and-Drop:** Opening a PDF via Windows **"Open With"**, setting PDFCake as your default app, or dropping a `.pdf` anywhere onto the window opens it immediately in a **new tab** inside your existing running instance (`tauri-plugin-single-instance` with normalized `string[]` payloads and sequential multi-file open). Handles spaces, quotes, `file://` URIs, Turkish UTF-8 characters, relative paths, and **OneDrive Files On-Demand** cloud placeholders (while preserving real symlink rejection), and streams bytes over **Tauri binary IPC** for faster, lower-memory loading.
 - **Crisp 2× Rendering & Zero-Flicker Scroll Buffer:** Double-buffered offscreen rendering with a minimum `2.0×` supersampling floor (`MAX_VIEWPORT_DPR = 2.5`, `MAX_CANVAS_PIXELS = 16M`), `±1` adjacent page pre-rendering, a `96 MB` LRU canvas cache, and `600ms` off-screen eviction debounce keep pages razor-sharp and flicker-free during rapid scrolling or annotation dragging.
 - **Docked Non-Overlapping Workspace:** Left quick-tools rail and right utility rail sit in docked flex columns that never cover PDF pages, with an always-visible vertical `50%–200%` zoom slider and a **Gapless (Comic)** reading mode toggle.
 - **Edit Sub-Ribbon & 3-Mode Highlighting:** Includes `Ctrl+Z` / `Ctrl+Y` Undo/Redo, font size/bold/color controls, draggable/resizable text & image watermarks, a 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), and movable annotations in cursor mode.
@@ -111,7 +111,7 @@ PDFCake runs native PDF operations (**merge, split, transform, compress, metadat
 PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-page thumbnails and file paths). The first time you open any PDF, PDFCake launches a built-in **6-step interactive spotlight tour** with a single crisp accent border pointing to every workspace area. You can replay it anytime from **Menu → Guided tour**, **Settings → General**, or the **Command Palette (`Ctrl+T` / `Ctrl+K`)**.
 
 <p align="center">
-  <img src="docs/assets/walkthrough.png" alt="PDFCake v0.5.2 first-PDF interactive walkthrough" width="760" />
+  <img src="docs/assets/walkthrough.png" alt="PDFCake first-PDF interactive walkthrough" width="760" />
 </p>
 
 | Step | Area | What You Can Do |
@@ -129,15 +129,15 @@ PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-pag
 
 | Home Screen (Slate Dark + Crimson Mint) | Crimson Mint (Light) Reader & Zoom Slider |
 | :---: | :---: |
-| ![PDFCake v0.5.2 Home Screen in Slate Dark theme](docs/assets/home-dark.png) | ![PDFCake v0.5.2 Crimson Mint Light reader with vertical zoom slider](docs/assets/light-reader.png) |
+| ![PDFCake Home Screen in Slate Dark theme](docs/assets/home-dark.png) | ![PDFCake Crimson Mint Light reader with vertical zoom slider](docs/assets/light-reader.png) |
 | **Edit Sub-Ribbon & 3-Mode Highlight Popup** | **Wide Split Settings & 4 Color Palettes** |
-| ![PDFCake v0.5.2 Edit Sub-Ribbon and Highlight popup](docs/assets/edit-highlight.png) | ![PDFCake v0.5.2 Settings Customization with 4 palettes](docs/assets/settings-palettes.png) |
+| ![PDFCake Edit Sub-Ribbon and Highlight popup](docs/assets/edit-highlight.png) | ![PDFCake Settings Customization with 4 palettes](docs/assets/settings-palettes.png) |
 | **Warm Sepia + Inline Search (`Ctrl+F`) Match List** | **Slate Dark + Soft Invert Filter** |
-| ![PDFCake v0.5.2 Warm Sepia reading filter with clickable search match list](docs/assets/warm-sepia-search.png) | ![PDFCake v0.5.2 Slate Dark theme with Soft Invert filter](docs/assets/dark-soft-invert.png) |
+| ![PDFCake Warm Sepia reading filter with clickable search match list](docs/assets/warm-sepia-search.png) | ![PDFCake Slate Dark theme with Soft Invert filter](docs/assets/dark-soft-invert.png) |
 | **Two-Page Book Spread** | **Command Palette (`Ctrl+T` / `Ctrl+K`)** |
-| ![PDFCake v0.5.2 Two-page book spread](docs/assets/book-spread.png) | ![PDFCake v0.5.2 Command Palette overlay](docs/assets/command-palette.png) |
+| ![PDFCake Two-page book spread](docs/assets/book-spread.png) | ![PDFCake Command Palette overlay](docs/assets/command-palette.png) |
 
-*Captured at `1280×820` running PDFCake `v0.5.2`.*
+*Captured at `1280×820` on desktop.*
 
 ---
 

@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.5.9",
+    "date": "2026-12-25",
+    "sections": {
+      "fixed": [
+        "Windows 'Birlikte Aç' / varsayılan uygulama ile PDF açma sorunu giderildi: tek örnek (single-instance) olay yapısı string dizisine eşitlendi ve çoklu dosyalar sırayla açılıyor.",
+        "Türkçe karakterli, tırnaklı, file:// URI ve göreli yollar için UTF-8 güvenli yol normalizasyonu eklendi ('..' geçişleri reddediliyor).",
+        "Windows'ta gerçek sembolik bağ reddi korunurken OneDrive Files On-Demand bulut yer tutucularının açılması sağlandı.",
+        "Harici açılış ve sürükle-bırak dinleyicileri başlangıç yüklemesinden önceye alındı ve read_pdf_file Tauri ikili IPC yanıtına geçirildi.",
+        "v0.5.8 kurulumlarından otomatik güncelleme algılama sağlandı ve gelecekteki 4 basamaklı hotfix etiketleri (x.y.z.n) için karşılaştırma desteği korundu."
+      ]
+    }
+  },
+  {
     "version": "0.5.8",
     "date": "2026-12-24",
     "sections": {
