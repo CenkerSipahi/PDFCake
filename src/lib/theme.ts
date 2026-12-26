@@ -1,6 +1,13 @@
 import type { ThemeMode } from './types';
 
-export type PaletteId = 'crimson-mint' | 'nordic-dusk' | 'sky-porcelain' | 'berry-lavender';
+export type PaletteId =
+  | 'crimson-mint'
+  | 'nordic-dusk'
+  | 'sky-porcelain'
+  | 'berry-lavender'
+  | 'azure-breeze'
+  | 'crimson-harbor'
+  | 'mint-midnight';
 
 export interface PaletteDef {
   id: PaletteId;
@@ -134,6 +141,99 @@ export const PALETTES: PaletteDef[] = [
       '--color-accent-hover': '189 107 115',
       '--color-accent-soft': '78 44 58',
       '--color-accent-ink': '255 255 255',
+    },
+  },
+  {
+    id: 'azure-breeze',
+    name: 'Azure Breeze',
+    swatches: ['#5AA9E6', '#7FC8F8', '#F9F9F9'],
+    light: {
+      '--color-canvas': '249 249 249',       // #F9F9F9
+      '--color-surface': '255 255 255',
+      '--color-subtle': '232 244 253',
+      '--color-ink': '20 38 56',
+      '--color-ink-muted': '72 98 122',
+      '--color-line': '193 221 244',
+      '--color-accent': '26 98 156',         // WCAG AA derived from #5AA9E6
+      '--color-accent-solid': '26 102 166',
+      '--color-accent-hover': '20 84 138',
+      '--color-accent-soft': '223 242 254',  // derived from #7FC8F8
+      '--color-accent-ink': '255 255 255',
+    },
+    dark: {
+      '--color-canvas': '50 51 57',
+      '--color-surface': '54 55 62',
+      '--color-subtle': '65 66 72',
+      '--color-ink': '249 249 249',          // #F9F9F9
+      '--color-ink-muted': '181 186 193',
+      '--color-line': '76 78 87',
+      '--color-accent': '127 200 248',       // #7FC8F8
+      '--color-accent-solid': '90 169 230',  // #5AA9E6
+      '--color-accent-hover': '127 200 248',
+      '--color-accent-soft': '38 66 90',
+      '--color-accent-ink': '14 23 34',
+    },
+  },
+  {
+    id: 'crimson-harbor',
+    name: 'Crimson Harbor',
+    swatches: ['#C33C54', '#254E70', '#37718E'],
+    light: {
+      '--color-canvas': '245 248 251',
+      '--color-surface': '255 255 255',
+      '--color-subtle': '230 239 245',
+      '--color-ink': '37 78 112',            // #254E70
+      '--color-ink-muted': '55 113 142',     // #37718E
+      '--color-line': '195 213 226',
+      '--color-accent': '195 60 84',         // #C33C54
+      '--color-accent-solid': '195 60 84',
+      '--color-accent-hover': '168 46 68',
+      '--color-accent-soft': '248 231 235',
+      '--color-accent-ink': '255 255 255',
+    },
+    dark: {
+      '--color-canvas': '50 51 57',
+      '--color-surface': '54 55 62',
+      '--color-subtle': '65 66 72',
+      '--color-ink': '242 243 245',
+      '--color-ink-muted': '181 186 193',
+      '--color-line': '76 78 87',
+      '--color-accent': '240 132 152',
+      '--color-accent-solid': '195 60 84',   // #C33C54
+      '--color-accent-hover': '212 78 102',
+      '--color-accent-soft': '37 78 112',    // #254E70
+      '--color-accent-ink': '255 255 255',
+    },
+  },
+  {
+    id: 'mint-midnight',
+    name: 'Mint Midnight',
+    swatches: ['#F7FFF7', '#343434', '#2F3061'],
+    light: {
+      '--color-canvas': '247 255 247',       // #F7FFF7
+      '--color-surface': '255 255 255',
+      '--color-subtle': '234 242 236',
+      '--color-ink': '52 52 52',             // #343434
+      '--color-ink-muted': '86 90 108',
+      '--color-line': '198 205 218',
+      '--color-accent': '47 48 97',          // #2F3061
+      '--color-accent-solid': '47 48 97',
+      '--color-accent-hover': '64 66 126',
+      '--color-accent-soft': '232 234 248',
+      '--color-accent-ink': '247 255 247',   // #F7FFF7
+    },
+    dark: {
+      '--color-canvas': '52 52 52',          // #343434
+      '--color-surface': '58 58 64',
+      '--color-subtle': '70 70 78',
+      '--color-ink': '247 255 247',          // #F7FFF7
+      '--color-ink-muted': '186 196 190',
+      '--color-line': '84 86 102',
+      '--color-accent': '158 162 236',
+      '--color-accent-solid': '68 70 138',
+      '--color-accent-hover': '86 88 164',
+      '--color-accent-soft': '47 48 97',     // #2F3061
+      '--color-accent-ink': '247 255 247',
     },
   },
 ];

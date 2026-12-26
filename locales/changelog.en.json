@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-26",
+    "sections": {
+      "added": [
+        "Scrollable auto-shrinking tab strip: when many PDFs are open, tabs shrink down to 65% width (136 px), show left/right scroll arrow buttons, and scroll smoothly with mouse wheel or touchpad.",
+        "Added 3 new color palettes: Azure Breeze (#5AA9E6, #7FC8F8, #F9F9F9), Crimson Harbor (#C33C54, #254E70, #37718E), and Mint Midnight (#F7FFF7, #343434, #2F3061) — 7 palettes total.",
+        "Added the annotation tools rail directly below the sidebar toggle (separated by a hairline divider) in Presentation Mode: cursor, 3-mode highlighter, note, pen, text, signature, single-element eraser, and undo.",
+        "Expanded both the App Tour and Tools Tour to 8 steps each with keyboard shortcut badges and automatic temporary sidebar opening."
+      ],
+      "changed": [
+        "Home screen Recent Files now displays a clean 3×2 grid (6 files) with a centered Show More button to reveal up to 3×4 (12 files).",
+        "The startup update notification modal now cleanly displays the latest release notes in the center body, falling back to GitHub release notes if localized JSON has no exact match."
+      ],
+      "fixed": []
+    }
+  },
+  {
     "version": "0.5.9",
     "date": "2026-12-25",
     "sections": {

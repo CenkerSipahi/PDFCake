@@ -5,15 +5,18 @@
   interface Props {
     open: boolean;
     mode: 'organize' | 'full';
+    onEnsureSidebar?: (wantOpen: boolean) => void;
     onFinish: () => void;
   }
 
-  let { open, mode, onFinish }: Props = $props();
+  let { open, mode, onEnsureSidebar, onFinish }: Props = $props();
 
   interface Step {
     selector: string;
     title: string;
     body: string;
+    shortcut?: string;
+    needsSidebar?: boolean;
   }
 
   const allSteps = $derived<Step[]>(
@@ -23,6 +26,7 @@
             selector: '[data-tour="sidebar"]',
             title: $t.organizeTourTitle,
             body: $t.organizeTourBody,
+            needsSidebar: true,
           },
         ]
       : [
@@ -30,27 +34,61 @@
             selector: '[data-tour="organize-btn"]',
             title: $t.organizeTourTitle,
             body: $t.organizeTourBody,
+            needsSidebar: true,
           },
           {
             selector: '[data-tour="edit-ribbon-btn"]',
             title: $t.toolsTourEditTitle,
             body: $t.toolsTourEditBody,
+            shortcut: 'Ctrl+Z / Y',
+          },
+          {
+            selector: '[data-tour="highlight-tool-btn"]',
+            title: $t.toolsTourHighlightTitle,
+            body: $t.toolsTourHighlightBody,
           },
           {
             selector: '[data-tour="all-tools-btn"]',
             title: $t.toolsTourStudioTitle,
             body: $t.toolsTourStudioBody,
           },
+          {
+            selector: '[data-tour="presentation-btn"]',
+            title: $t.toolsTourPresentationTitle,
+            body: $t.toolsTourPresentationBody,
+            shortcut: 'F12 / ⌘L',
+          },
+          {
+            selector: '[data-tour="protect-btn"]',
+            title: $t.toolsTourProtectTitle,
+            body: $t.toolsTourProtectBody,
+          },
+          {
+            selector: '[data-tour="cert-sign-btn"]',
+            title: $t.toolsTourCertTitle,
+            body: $t.toolsTourCertBody,
+          },
+          {
+            selector: '[data-tour="compare-batch-btns"]',
+            title: $t.toolsTourCompareBatchTitle,
+            body: $t.toolsTourCompareBatchBody,
+          },
         ],
   );
 
   let idx = $state(0);
   let rect = $state<{ top: number; left: number; width: number; height: number } | null>(null);
+  let vw = $state(1280);
+  let vh = $state(820);
 
   const step = $derived(allSteps[Math.min(idx, allSteps.length - 1)]);
+  const CARD_W = 336;
+  const CARD_H = 180;
 
   function measure() {
     if (!open || typeof window === 'undefined') return;
+    vw = window.innerWidth;
+    vh = window.innerHeight;
     const el = document.querySelector(step.selector) as HTMLElement | null;
     if (!el) {
       rect = null;
@@ -75,22 +113,58 @@
 
   $effect(() => {
     if (!open) return;
-    void idx;
-    void mode;
-    const id = setTimeout(measure, 45);
+    const current = step;
+    if (current.needsSidebar && onEnsureSidebar) {
+      onEnsureSidebar(true);
+    }
+    const id = setTimeout(measure, current.needsSidebar ? 90 : 45);
     window.addEventListener('resize', measure);
     return () => {
       clearTimeout(id);
       window.removeEventListener('resize', measure);
     };
   });
+
+  const cardStyle = $derived.by(() => {
+    if (!rect) {
+      return `top: ${Math.max(24, (vh - CARD_H) / 2)}px; left: ${Math.max(16, (vw - CARD_W) / 2)}px; width: ${CARD_W}px;`;
+    }
+    let top = rect.height < 140 ? rect.top + rect.height + 12 : Math.max(84, rect.top + 20);
+    let left = rect.width < 120 && rect.left < 280 ? rect.left + rect.width + 14 : rect.left;
+    if (rect.left > vw - 160) {
+      left = rect.left - CARD_W - 14;
+      top = Math.max(84, rect.top);
+    }
+    if (left + CARD_W > vw - 16) left = vw - CARD_W - 16;
+    if (left < 16) left = 16;
+    if (top + CARD_H > vh - 16) top = Math.max(16, vh - CARD_H - 16);
+    if (top < 16) top = 16;
+    return `top: ${Math.round(top)}px; left: ${Math.round(left)}px; width: ${CARD_W}px;`;
+  });
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (!open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onFinish();
+    } else if (event.key === 'ArrowRight' || event.key === 'Enter') {
+      event.preventDefault();
+      if (idx < allSteps.length - 1) idx += 1;
+      else onFinish();
+    } else if (event.key === 'ArrowLeft' && idx > 0) {
+      event.preventDefault();
+      idx -= 1;
+    }
+  }
 </script>
+
+<svelte:window onkeydown={handleKeydown} />
 
 {#if open}
   <div class="fixed inset-0 z-50" role="presentation">
     {#if rect}
       <div
-        class="pointer-events-none fixed rounded-[2px] border-[3px] border-accent"
+        class="pointer-events-none fixed rounded-[2px] border-[3px] border-accent transition-all duration-150"
         style={`top:${rect.top}px; left:${rect.left}px; width:${rect.width}px; height:${rect.height}px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);`}
       ></div>
     {:else}
@@ -100,10 +174,8 @@
     <div
       role="dialog"
       aria-modal="true"
-      class="fixed w-80 rounded-[4px] border border-line bg-surface p-4 shadow-popover"
-      style={rect
-        ? `top:${Math.max(16, Math.min(window.innerHeight - 180, rect.top + (rect.height < 140 ? rect.height + 12 : 20)))}px; left:${Math.max(16, Math.min(window.innerWidth - 336, rect.width < 320 && rect.left < 300 ? rect.left + rect.width + 14 : rect.left))}px;`
-        : 'top:50%; left:50%; transform:translate(-50%,-50%);'}
+      class="fixed rounded-[4px] border border-line bg-surface p-4 shadow-popover transition-all duration-150"
+      style={cardStyle}
     >
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-1.5 text-xs font-semibold text-ink">
@@ -114,6 +186,11 @@
           <X size={13} />
         </button>
       </div>
+      {#if step.shortcut}
+        <kbd class="mt-1.5 inline-block rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+          {step.shortcut}
+        </kbd>
+      {/if}
       <p class="mt-2 text-[11px] leading-relaxed text-ink-muted">{step.body}</p>
       <div class="mt-3 flex items-center justify-between">
         <span class="tabular-nums text-[10px] text-ink-muted">{idx + 1} / {allSteps.length}</span>

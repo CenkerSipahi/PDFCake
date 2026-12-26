@@ -17,6 +17,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- **Scrollable & Auto-Shrinking Tab Bar:** Opening many PDFs smoothly shrinks tab width down to 65% (`210 px` → `136 px`), reveals left/right scroll arrows on overflow, and supports mouse wheel / touchpad horizontal scrolling while auto-keeping the active tab visible.
+- **3 New Color Palettes (7 Total):** Added **Azure Breeze** (`#5AA9E6`, `#7FC8F8`, `#F9F9F9`), **Crimson Harbor** (`#C33C54`, `#254E70`, `#37718E`), and **Mint Midnight** (`#F7FFF7`, `#343434`, `#2F3061`) to Settings → Customization and the first-run palette picker.
+- **Presentation Mode Annotation Toolbar:** Added a hairline divider and the full annotation tools rail (Cursor, 3-Mode Highlighter, Note, Freehand Pen, Text, Signature, Single-Element Eraser, Undo, Clear Page) directly beneath the top-left sidebar toggle in Presentation Mode.
+- **Expanded 8+8 Guided Tours:** Upgraded both the App Tour and Tools Tour to 8 steps each with keyboard shortcut badges (`Shift+I`, `F12 / ⌘L`, `Ctrl+B`, `Ctrl+F`, `Ctrl+T / K`, `Ctrl+Z / Y`) and automatic temporary sidebar opening (existing users are not re-interrupted; launch anytime from Settings → General or `Ctrl+K`).
+
+### Changed
+
+- **Recent Files 3×2 + Show More (Max 3×4):** The Home screen displays up to 6 recent PDFs in a 3×2 grid with a centered **Show More / Daha Fazla** toggle revealing up to 12 recent files (3×4).
+- **Update Notification Release Notes:** The startup update popup now displays the new release's notes cleanly in its center section, automatically falling back to GitHub release notes when no exact localized JSON entry exists yet.
+
+---
+
 ## [0.5.9] - 2026-12-25
 
 ### Fixed

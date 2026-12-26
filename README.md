@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3 License" /></a>
-  <img src="https://img.shields.io/badge/Version-0.5.9%20Stable-1F242D.svg" alt="Version 0.5.9 Stable" />
+  <img src="https://img.shields.io/badge/Version-0.6.0%20Stable-1F242D.svg" alt="Version 0.6.0 Stable" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8.svg" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Core-MIT%20%2F%20Apache--2.0-2E7D32.svg" alt="Zero AGPL/GPL core dependencies" />
 </p>
@@ -97,9 +97,12 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 - **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
 - **Native Rust Backend + Clean Web Abstraction:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`) run in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) preserves a clean `pdf-lib` fallback (`webOps.ts`) for in-memory edits and optional future web/PWA publishing.
 - **Eye-Comfort Reading Filter (`Shift+I` — 3 Modes):** PDFCake's signature feature for comfortable long-session reading — press **`Shift+I`** (or click the eye icon) to cycle smoothly between **Original**, **Warm Sepia**, and **Soft Invert** without altering the underlying PDF. Reduces glare and eye strain during day or night reading!
-- **Slate Dark Mode & 4 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of four palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*); change anytime in **Settings → Customization**.
+- **Slate Dark Mode & 7 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of seven palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*, *Azure Breeze*, *Crimson Harbor*, *Mint Midnight*); change anytime in **Settings → Customization**.
+- **Scrollable Auto-Shrinking Tab Bar:** Opening many PDFs smoothly shrinks tab width down to 65% (`210 px` → `136 px`), reveals left/right scroll arrows on overflow, and supports mouse wheel / touchpad horizontal scrolling.
+- **3×2 Recent Files + Show More (Max 3×4):** Clean Home screen recent files grid with a centered **Show More** toggle revealing up to 12 files.
 - **Single-Element Eraser & Locked Text Highlights:** Text-selected highlights stay anchored in place so you never accidentally drag them. Use the new **Eraser** tool on the left rail to delete only the exact highlight, note, drawing, text, or signature you left-click (undoable with `Ctrl+Z`).
-- **Fullscreen Presentation Mode (`F12` / `⌘L`):** Launch right below the Reading Mode toggle in the right utility rail — smooth vertical scrolling, automatic portrait & landscape fit-to-page (re-fits on sidebar toggle or resize), centered bottom controls (page arrows, zoom, fit page, 3-mode `Shift+I` reading filter, exit), collapsible left preview sidebar (`Ctrl+B` / `⌘B`), and a bottom-right 5-second shrinking exit breadcrumb (3× faster on hover, instant dismiss on click).
+- **Fullscreen Presentation Mode (`F12` / `⌘L`):** Launch right below the Reading Mode toggle in the right utility rail — smooth vertical scrolling, automatic portrait & landscape fit-to-page (re-fits on sidebar toggle or resize), a floating left sidebar toggle with annotation tools rail right beneath a divider (cursor, 3-mode highlighter, note, pen, text, signature, single-element eraser, undo), centered bottom controls (page arrows, zoom, fit page, 3-mode `Shift+I` reading filter, exit), and a bottom-right 5-second shrinking exit breadcrumb (3× faster on hover, instant dismiss on click).
+- **Upgraded 8+8 Guided Tours:** Replayable 8-step App Tour and 8-step Tools Tour with keyboard shortcut badges and automatic temporary sidebar opening from **Settings → General** or **Command Palette (`Ctrl+K`)**.
 - **In-App 1-Click Update Installer & Smart Notifications:** Checks **once per app launch** (no background polling), highlights the titlebar notification bell, and opens a 3-option startup popup (*Install update*, *Remind in 2 days*, *Don't remind me*) with a clean localized changelog (`locales/changelog.{en,tr}.json`) and **4-part version comparison** (`x.y.z.n`) so hotfix releases are detected automatically. All external GitHub links open reliably in your system browser via a safe HTTPS-only native opener.
 - **Embedded PDF Text Editing & Organize Pages Mode:** Click **Edit PDF text** in the Edit sub-ribbon to replace embedded lines in place, or switch to **Organize** mode to reorder pages via instant zero-lag pointer drag-and-drop or up/down buttons (strictly active in Organize mode; auto-exits on **Save**). The left preview sidebar automatically scrolls to follow the active page, and the replayable **Tools Tour** lives in **Settings → General**.
 - **Practical PDF Tools:** Merge, split, compress, export images, **Page Numbers**, **Crop margins**, **Grayscale**, and **2-Up sheet layout** — all 100% local.
@@ -133,7 +136,7 @@ PDFCake runs native PDF operations (**merge, split, transform, compress, metadat
 
 ## First-Run Walkthrough & Workspace Guide
 
-PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-page thumbnails and file paths). The first time you open any PDF, PDFCake launches a built-in **6-step interactive spotlight tour** with a single crisp accent border pointing to every workspace area. You can replay it anytime from **Menu → Guided tour**, **Settings → General**, or the **Command Palette (`Ctrl+T` / `Ctrl+K`)**.
+PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-page thumbnails and file paths). The first time you open any PDF, PDFCake launches a built-in **8-step interactive spotlight tour** with a single crisp accent border pointing to every workspace area, plus a dedicated **8-step Tools Tour** with keyboard shortcut badges. You can replay either tour anytime from **Menu → Guided tour**, **Settings → General**, or the **Command Palette (`Ctrl+T` / `Ctrl+K`)**.
 
 <p align="center">
   <img src="docs/assets/walkthrough.png" alt="PDFCake first-PDF interactive walkthrough" width="760" />
@@ -155,8 +158,8 @@ PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-pag
 | Home Screen (Slate Dark + Crimson Mint) | Crimson Mint (Light) Reader & Zoom Slider |
 | :---: | :---: |
 | ![PDFCake Home Screen in Slate Dark theme](docs/assets/home-dark.png) | ![PDFCake Crimson Mint Light reader with vertical zoom slider](docs/assets/light-reader.png) |
-| **Edit Sub-Ribbon & 3-Mode Highlight Popup** | **Wide Split Settings & 4 Color Palettes** |
-| ![PDFCake Edit Sub-Ribbon and Highlight popup](docs/assets/edit-highlight.png) | ![PDFCake Settings Customization with 4 palettes](docs/assets/settings-palettes.png) |
+| **Edit Sub-Ribbon & 3-Mode Highlight Popup** | **Wide Split Settings & Color Palettes** |
+| ![PDFCake Edit Sub-Ribbon and Highlight popup](docs/assets/edit-highlight.png) | ![PDFCake Settings Customization with color palettes](docs/assets/settings-palettes.png) |
 | **Warm Sepia + Inline Search (`Ctrl+F`) Match List** | **Slate Dark + Soft Invert Filter** |
 | ![PDFCake Warm Sepia reading filter with clickable search match list](docs/assets/warm-sepia-search.png) | ![PDFCake Slate Dark theme with Soft Invert filter](docs/assets/dark-soft-invert.png) |
 | **Two-Page Book Spread** | **Command Palette (`Ctrl+T` / `Ctrl+K`)** |
@@ -169,7 +172,7 @@ PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-pag
 ## Key Features at a Glance
 
 - **Multi-Tab Reader & Home Dashboard:** Launches on a clean Home Screen with first-page thumbnail recent file cards and full paths; open PDFs via file dialogs, Windows **"Open With"** (single-instance new tab), or dragging `.pdf` files anywhere onto the window.
-- **Reading Comfort & 4 Color Palettes:** Light and Slate Dark themes with four customizable palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*), three non-destructive reading filters (`Original`, `Warm sepia`, `Soft invert`), two-page book spread, and **Gapless (Comic)** mode.
+- **Reading Comfort & 7 Color Palettes:** Light and Slate Dark themes with seven customizable palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*, *Azure Breeze*, *Crimson Harbor*, *Mint Midnight*), three non-destructive reading filters (`Original`, `Warm sepia`, `Soft invert`), two-page book spread, and **Gapless (Comic)** mode.
 - **Navigation & Clickable Search (`Ctrl+F`):** Collapsible `Preview` & Outline sidebar (`Ctrl+B`), `←` / `→` single-page navigation, always-visible vertical `50%–200%` zoom slider, and inline text search with a clickable match list and page highlight ring.
 - **Command Palette / Find Tools (`Ctrl+T` / `Ctrl+K`):** Filter actions by keyboard or type `:<page>` (for example `:12`) to jump directly to any page.
 - **Rich Annotations & Edit Sub-Ribbon:** 3-mode Highlight popup (*Text select*, *Free crop*, *Highlight pen*), customizable Freehand Pen popup, Sticky Notes, styled Text Boxes, draggable/movable annotations, `Ctrl+Z` / `Ctrl+Y` Undo/Redo, and interactive draggable/resizable text or image **Watermarks**.

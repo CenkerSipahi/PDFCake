@@ -4,15 +4,18 @@
 
   interface Props {
     open: boolean;
+    onEnsureSidebar?: (wantOpen: boolean) => void;
     onFinish: () => void;
   }
 
-  let { open, onFinish }: Props = $props();
+  let { open, onEnsureSidebar, onFinish }: Props = $props();
 
   interface TourStep {
     selector: string;
     title: string;
     body: string;
+    shortcut?: string;
+    needsSidebar?: boolean;
     prefer?: 'bottom' | 'right' | 'left';
   }
 
@@ -21,6 +24,7 @@
       selector: '[data-tour="titlebar-tabs"]',
       title: $t.tourTitlebarTitle,
       body: $t.tourTitlebarBody,
+      shortcut: 'Ctrl+O',
       prefer: 'bottom',
     },
     {
@@ -33,24 +37,42 @@
       selector: '[data-tour="sidebar"]',
       title: $t.tourSidebarTitle,
       body: $t.tourSidebarBody,
+      shortcut: 'Ctrl+B',
+      needsSidebar: true,
       prefer: 'right',
+    },
+    {
+      selector: '[data-tour="reading-filter-btn"]',
+      title: $t.tourFilterTitle,
+      body: $t.tourFilterBody,
+      shortcut: 'Shift+I',
+      prefer: 'bottom',
     },
     {
       selector: '[data-tour="left-rail"]',
       title: $t.tourLeftRailTitle,
       body: $t.tourLeftRailBody,
+      shortcut: 'Ctrl+Z / Y',
       prefer: 'right',
     },
     {
       selector: '[data-tour="right-rail"]',
       title: $t.tourRightRailTitle,
       body: $t.tourRightRailBody,
+      shortcut: 'F12 / ⌘L',
       prefer: 'left',
     },
     {
-      selector: '[data-tour="command-palette"]',
-      title: $t.tourPaletteTitle,
-      body: $t.tourPaletteBody,
+      selector: '[data-tour="search-find-btns"]',
+      title: $t.tourSearchFindTitle,
+      body: $t.tourSearchFindBody,
+      shortcut: 'Ctrl+F · Ctrl+T / K',
+      prefer: 'bottom',
+    },
+    {
+      selector: '[data-tour="settings-updates-btns"]',
+      title: $t.tourSettingsUpdatesTitle,
+      body: $t.tourSettingsUpdatesBody,
       prefer: 'bottom',
     },
   ]);
@@ -61,8 +83,8 @@
   let vh = $state(820);
 
   const currentStep = $derived(steps[Math.min(stepIndex, steps.length - 1)]);
-  const CARD_W = 320;
-  const CARD_H = 168;
+  const CARD_W = 336;
+  const CARD_H = 186;
 
   function measureTarget() {
     if (!open || typeof window === 'undefined') return;
@@ -78,7 +100,6 @@
       rect = null;
       return;
     }
-    // Exact bounding rect — zero drift, zero overshoot!
     rect = {
       top: Math.round(r.top),
       left: Math.round(r.left),
@@ -93,8 +114,11 @@
 
   $effect(() => {
     if (!open) return;
-    void stepIndex;
-    const id = setTimeout(measureTarget, 40);
+    const s = currentStep;
+    if (s.needsSidebar && onEnsureSidebar) {
+      onEnsureSidebar(true);
+    }
+    const id = setTimeout(measureTarget, s.needsSidebar ? 90 : 40);
     window.addEventListener('resize', measureTarget);
     return () => {
       clearTimeout(id);
@@ -154,7 +178,6 @@
 
 {#if open}
   <div class="fixed inset-0 z-[65]" role="dialog" aria-modal="true" aria-label={$t.guidedTour}>
-    <!-- Single crisp Accent border hugging the exact target element (zero double white outline!) -->
     {#if rect}
       <div
         class="pointer-events-none fixed rounded-none border-[3px] border-accent transition-all duration-150"
@@ -183,7 +206,14 @@
         </button>
       </div>
 
-      <h3 class="mt-2 text-sm font-semibold text-ink">{currentStep.title}</h3>
+      <div class="mt-2 flex items-center justify-between gap-2">
+        <h3 class="text-sm font-semibold text-ink">{currentStep.title}</h3>
+        {#if currentStep.shortcut}
+          <kbd class="shrink-0 rounded-[2px] border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+            {currentStep.shortcut}
+          </kbd>
+        {/if}
+      </div>
       <p class="mt-1 text-xs leading-relaxed text-ink-muted">{currentStep.body}</p>
 
       <div class="mt-4 flex items-center justify-between gap-2">

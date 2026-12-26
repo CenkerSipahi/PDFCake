@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-26",
+    "sections": {
+      "added": [
+        "Kaydırılabilir ve daralan sekme çubuğu: çok sayıda PDF açıldığında sekmeler %65 genişliğe (136 px) kadar küçülür, sol ve sağda ok düğmeleri belirir, fare tekerleği ve touchpad ile yatay kaydırılabilir.",
+        "3 yeni renk paleti eklendi: Azure Breeze (#5AA9E6, #7FC8F8, #F9F9F9), Crimson Harbor (#C33C54, #254E70, #37718E) ve Mint Midnight (#F7FFF7, #343434, #2F3061). Toplam 7 renk paleti mevcut.",
+        "Sunum modunda kenar çubuğu düğmesinin altına ayırıcı çizgi ile birlikte tam işaretleme araç çubuğu eklendi (imleç, 3 modlu vurgulayıcı, not, kalem, metin, imza, tekil silgi ve geri al).",
+        "Güncellenmiş 8 adımlı Uygulama Turu ve 8 adımlı Araçlar Turu: kısayol rozetleri ve gizli kenar çubuğu için geçici otomatik açma desteği eklendi."
+      ],
+      "changed": [
+        "Ana ekrandaki Son Açılan Dosyalar bölümü 3 sütun × 2 satır (6 dosya) olarak sadeleştirildi; altında ortalanmış Daha Fazla düğmesi ile 3 × 4 (12 dosya) genişletme desteği eklendi.",
+        "Başlangıç güncelleme bildirimi penceresinde orta bölüm artık yeni sürüm notlarını (yerel/uzak changelog veya GitHub sürüm notu yedeğiyle) eksiksiz gösterir."
+      ],
+      "fixed": []
+    }
+  },
+  {
     "version": "0.5.9",
     "date": "2026-12-25",
     "sections": {

@@ -6,7 +6,6 @@
     Eye,
     Maximize2,
     Minimize2,
-    PanelLeft,
     ZoomIn,
     ZoomOut,
   } from 'lucide-svelte';
@@ -20,14 +19,12 @@
     readingFilter: ReadingFilter;
     sidebarOpen: boolean;
     shortcutLabel: string;
-    sidebarShortcut?: string;
     onPrevPage: () => void;
     onNextPage: () => void;
     onZoomIn: () => void;
     onZoomOut: () => void;
     onFitPage: () => void;
     onCycleFilter: () => void;
-    onToggleSidebar: () => void;
     onExit: () => void;
   }
 
@@ -38,14 +35,12 @@
     readingFilter,
     sidebarOpen,
     shortcutLabel,
-    sidebarShortcut = 'Ctrl+B',
     onPrevPage,
     onNextPage,
     onZoomIn,
     onZoomOut,
     onFitPage,
     onCycleFilter,
-    onToggleSidebar,
     onExit,
   }: Props = $props();
 
@@ -98,23 +93,6 @@
     };
   });
 </script>
-
-<!-- Floating top-left sidebar toggle (shifts past the 240px sidebar when open so it never overlaps panel tabs) -->
-<button
-  type="button"
-  onclick={onToggleSidebar}
-  class={[
-    'fixed top-3 z-40 inline-flex h-8 w-8 items-center justify-center rounded-[2px] border bg-surface/95 shadow-popover backdrop-blur-sm transition-colors',
-    sidebarOpen
-      ? 'left-[252px] border-accent bg-accent-soft text-accent hover:bg-accent-soft/80'
-      : 'left-3 border-line text-ink hover:bg-subtle',
-  ].join(' ')}
-  title={`${$t.toggleSidebar} (${sidebarShortcut})`}
-  aria-label={$t.toggleSidebar}
-  aria-pressed={sidebarOpen}
->
-  <PanelLeft size={15} strokeWidth={1.8} />
-</button>
 
 <!-- Bottom-center Presentation Control Bar (centered over the PDF canvas, shifting right when sidebar is open) -->
 <div

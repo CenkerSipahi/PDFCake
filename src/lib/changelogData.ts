@@ -17,6 +17,23 @@ const LOCAL_MAP: Record<Language, ChangelogEntry[]> = {
   tr: trData as ChangelogEntry[],
 };
 
+export function parseReleaseNotes(raw: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('<!--') && !line.endsWith('-->'))
+    .map((line) =>
+      line
+        .replace(/^#{1,6}\s+/, '')
+        .replace(/^[-*]\s+/, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .trim(),
+    )
+    .filter((line) => line.length > 0);
+}
+
 export function getLocalChangelog(language: Language): ChangelogEntry[] {
   return LOCAL_MAP[language] ?? LOCAL_MAP.en;
 }

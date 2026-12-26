@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     Bell,
+    ChevronLeft,
+    ChevronRight,
     Eye,
     FileEdit,
     FileSignature,
@@ -153,6 +155,81 @@
   let isMaximized = $state(false);
   let draggingTabId = $state<string | null>(null);
   let tabListEl = $state<HTMLDivElement | null>(null);
+  let tabStripWidth = $state(720);
+  let canScrollLeft = $state(false);
+  let canScrollRight = $state(false);
+
+  const MAX_TAB_W = 210;
+  const MIN_TAB_W = 136; // 65% of 210px
+  const OPEN_BTN_RESERVE = 82;
+
+  const computedTabWidth = $derived.by(() => {
+    const count = Math.max(1, tabs.length);
+    const available = Math.max(MIN_TAB_W, tabStripWidth - OPEN_BTN_RESERVE);
+    const ideal = Math.floor((available - Math.max(0, count - 1) * 4) / count);
+    return Math.max(MIN_TAB_W, Math.min(MAX_TAB_W, ideal));
+  });
+
+  function updateTabScrollState() {
+    if (!tabListEl) {
+      canScrollLeft = false;
+      canScrollRight = false;
+      return;
+    }
+    tabStripWidth = tabListEl.clientWidth || tabStripWidth;
+    const maxScroll = Math.max(0, tabListEl.scrollWidth - tabListEl.clientWidth);
+    canScrollLeft = tabListEl.scrollLeft > 2;
+    canScrollRight = maxScroll > 2 && tabListEl.scrollLeft < maxScroll - 2;
+  }
+
+  function scrollTabs(dir: -1 | 1) {
+    if (!tabListEl) return;
+    tabListEl.scrollBy({ left: dir * 180, behavior: 'smooth' });
+  }
+
+  function handleTabsWheel(event: WheelEvent) {
+    if (!tabListEl) return;
+    if (tabListEl.scrollWidth <= tabListEl.clientWidth + 1) return;
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (delta !== 0) {
+      event.preventDefault();
+      tabListEl.scrollLeft += delta;
+      updateTabScrollState();
+    }
+  }
+
+  $effect(() => {
+    const el = tabListEl;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    updateTabScrollState();
+    const ro = new ResizeObserver(() => updateTabScrollState());
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+
+  $effect(() => {
+    void tabs.length;
+    void activeTab?.id;
+    const raf = requestAnimationFrame(() => {
+      updateTabScrollState();
+      if (!tabListEl || !activeTab) return;
+      const activeEl = tabListEl.querySelector<HTMLElement>(
+        `[data-tab-id="${activeTab.id}"]`,
+      );
+      if (!activeEl) return;
+      const left = activeEl.offsetLeft;
+      const right = left + activeEl.offsetWidth;
+      const viewLeft = tabListEl.scrollLeft;
+      const viewRight = viewLeft + tabListEl.clientWidth;
+      if (left < viewLeft) {
+        tabListEl.scrollLeft = Math.max(0, left - 8);
+      } else if (right > viewRight) {
+        tabListEl.scrollLeft = Math.max(0, right - tabListEl.clientWidth + 8);
+      }
+      updateTabScrollState();
+    });
+    return () => cancelAnimationFrame(raf);
+  });
 
   function startTabPointerDrag(e: PointerEvent, tabId: string) {
     if (e.button !== 0 || !onReorderTabs) return;
@@ -403,71 +480,104 @@
       draggable="false"
     />
 
-    <!-- Integrated PDF Tabs right inside the custom titlebar -->
+    <!-- Integrated PDF Tabs right inside the custom titlebar (with scroll arrows + wheel/touchpad) -->
     <div
-      bind:this={tabListEl}
       data-tour="titlebar-tabs"
-      class="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto pt-1 [scrollbar-width:none]"
-      role="tablist"
-      aria-label="Open documents"
+      class="flex min-w-0 flex-1 items-center gap-0.5 pt-1"
     >
-      {#each tabs as tab (tab.id)}
-        {@const isActive = !showingHome && activeTab?.id === tab.id}
-        {@const isDragging = draggingTabId === tab.id}
-        <div
-          data-tab-id={tab.id}
-          onpointerdown={(e) => startTabPointerDrag(e, tab.id)}
-          class={[
-            'group relative flex h-[30px] max-w-[210px] shrink-0 select-none items-center gap-1.5 rounded-none border border-b-0 px-2.5 text-xs transition-colors',
-            isDragging
-              ? 'z-10 cursor-grabbing border-accent bg-canvas opacity-90 ring-1 ring-accent'
-              : 'cursor-grab',
-            !isDragging && isActive
-              ? 'border-line bg-canvas font-medium text-ink'
-              : !isDragging
-                ? 'border-transparent bg-transparent text-ink-muted hover:bg-subtle/70 hover:text-ink'
-                : 'font-medium text-ink',
-          ].join(' ')}
+      {#if canScrollLeft || canScrollRight}
+        <button
+          type="button"
+          disabled={!canScrollLeft}
+          onclick={() => scrollTabs(-1)}
+          class="mb-0.5 inline-flex h-[26px] w-6 shrink-0 items-center justify-center rounded-[2px] border border-line/70 bg-canvas/60 text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-30"
+          aria-label="Scroll tabs left"
+          title="‹"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            onclick={() => onSelectTab(tab.id)}
-            class="min-w-0 flex-1 cursor-[inherit] truncate text-left"
-            title={tab.title}
-          >
-            {tab.title}
-          </button>
-          {#if tab.dirty}
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" title={$t.unsavedChanges}></span>
-          {/if}
-          <button
-            type="button"
-            data-tab-close
-            onclick={() => onCloseTab(tab.id)}
-            class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-70 hover:bg-subtle hover:text-ink hover:opacity-100"
-            aria-label={`${$t.closeTab} ${tab.title}`}
-            title={$t.closeTab}
-          >
-            <X size={11} strokeWidth={2.1} />
-          </button>
-        </div>
-      {/each}
+          <ChevronLeft size={13} strokeWidth={2} />
+        </button>
+      {/if}
 
-      <button
-        type="button"
-        onclick={onOpenFiles}
-        class="mb-0.5 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-[2px] border border-line/70 bg-canvas/50 px-2 text-[11px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
-        title={`${$t.newTabTooltip} (Ctrl+O)`}
-        aria-label={$t.openPdf}
+      <div
+        bind:this={tabListEl}
+        onscroll={updateTabScrollState}
+        onwheel={handleTabsWheel}
+        class="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto [scrollbar-width:none]"
+        role="tablist"
+        aria-label="Open documents"
       >
-        <Plus size={12} strokeWidth={2.1} />
-        <span class="hidden sm:inline">{$t.openPdf}</span>
-      </button>
+        {#each tabs as tab (tab.id)}
+          {@const isActive = !showingHome && activeTab?.id === tab.id}
+          {@const isDragging = draggingTabId === tab.id}
+          <div
+            data-tab-id={tab.id}
+            style={`width: ${computedTabWidth}px; min-width: ${MIN_TAB_W}px; max-width: ${MAX_TAB_W}px;`}
+            onpointerdown={(e) => startTabPointerDrag(e, tab.id)}
+            class={[
+              'group relative flex h-[30px] shrink-0 select-none items-center gap-1.5 rounded-none border border-b-0 px-2.5 text-xs transition-colors',
+              isDragging
+                ? 'z-10 cursor-grabbing border-accent bg-canvas opacity-90 ring-1 ring-accent'
+                : 'cursor-grab',
+              !isDragging && isActive
+                ? 'border-line bg-canvas font-medium text-ink'
+                : !isDragging
+                  ? 'border-transparent bg-transparent text-ink-muted hover:bg-subtle/70 hover:text-ink'
+                  : 'font-medium text-ink',
+            ].join(' ')}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onclick={() => onSelectTab(tab.id)}
+              class="min-w-0 flex-1 cursor-[inherit] truncate text-left"
+              title={tab.title}
+            >
+              {tab.title}
+            </button>
+            {#if tab.dirty}
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" title={$t.unsavedChanges}></span>
+            {/if}
+            <button
+              type="button"
+              data-tab-close
+              onclick={() => onCloseTab(tab.id)}
+              class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-70 hover:bg-subtle hover:text-ink hover:opacity-100"
+              aria-label={`${$t.closeTab} ${tab.title}`}
+              title={$t.closeTab}
+            >
+              <X size={11} strokeWidth={2.1} />
+            </button>
+          </div>
+        {/each}
 
-      <!-- Draggable empty spacer -->
-      <div class="h-7 min-w-[24px] flex-1" data-tauri-drag-region></div>
+        <button
+          type="button"
+          onclick={onOpenFiles}
+          class="mb-0.5 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-[2px] border border-line/70 bg-canvas/50 px-2 text-[11px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+          title={`${$t.newTabTooltip} (Ctrl+O)`}
+          aria-label={$t.openPdf}
+        >
+          <Plus size={12} strokeWidth={2.1} />
+          <span class="hidden sm:inline">{$t.openPdf}</span>
+        </button>
+
+        <!-- Draggable empty spacer -->
+        <div class="h-7 min-w-[16px] flex-1" data-tauri-drag-region></div>
+      </div>
+
+      {#if canScrollLeft || canScrollRight}
+        <button
+          type="button"
+          disabled={!canScrollRight}
+          onclick={() => scrollTabs(1)}
+          class="mb-0.5 inline-flex h-[26px] w-6 shrink-0 items-center justify-center rounded-[2px] border border-line/70 bg-canvas/60 text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-30"
+          aria-label="Scroll tabs right"
+          title="›"
+        >
+          <ChevronRight size={13} strokeWidth={2} />
+        </button>
+      {/if}
     </div>
 
     <!-- Right utility toggles + custom Acrobat-style window controls (deduplicated) -->
@@ -482,6 +592,7 @@
         {#if theme === 'dark'}<Sun size={13} strokeWidth={1.8} />{:else}<Moon size={13} strokeWidth={1.8} />{/if}
       </button>
 
+      <div data-tour="settings-updates-btns" class="flex items-center gap-0.5">
       <button
         type="button"
         onclick={onOpenUpdateNotice}
@@ -505,6 +616,7 @@
       >
         <Settings size={13} strokeWidth={1.8} />
       </button>
+      </div>
 
       <!-- Custom Frameless Window Controls -->
       <div class="flex h-[36px] items-center border-l border-line/60">
@@ -604,6 +716,7 @@
       </button>
       <button
         type="button"
+        data-tour="compare-batch-btns"
         onclick={onOpenCompare}
         disabled={!activeTab}
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
@@ -621,6 +734,7 @@
       </button>
       <button
         type="button"
+        data-tour="cert-sign-btn"
         onclick={onOpenCertSign}
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
         title={$t.signCertTitle}
@@ -639,6 +753,7 @@
       </button>
       <button
         type="button"
+        data-tour="protect-btn"
         onclick={() => onOpenProtect('encrypt')}
         disabled={!activeTab}
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-40"
@@ -659,6 +774,7 @@
 
     <div class="flex shrink-0 items-center gap-1.5">
       <!-- Separated: Find Text (Ctrl+F) AND Find Tools (Ctrl+T) -->
+      <div data-tour="search-find-btns" class="flex items-center gap-1.5">
       <button
         type="button"
         onclick={onOpenSearch}
@@ -681,9 +797,11 @@
         <Wrench size={12} strokeWidth={2} />
         <span class="hidden lg:inline">{$t.findTools}</span>
       </button>
+      </div>
 
       <button
         type="button"
+        data-tour="reading-filter-btn"
         onclick={onCycleFilter}
         class={[
           'inline-flex h-7 items-center gap-1 rounded px-2 text-xs transition-colors',

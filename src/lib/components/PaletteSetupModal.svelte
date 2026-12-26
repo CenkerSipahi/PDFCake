@@ -22,7 +22,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={$t.paletteSetupTitle}
-      class="w-full max-w-[520px] rounded-[4px] border border-line bg-surface p-6 shadow-popover"
+      class="max-h-[82vh] w-full max-w-[540px] overflow-y-auto rounded-[4px] border border-line bg-surface p-6 shadow-popover"
     >
       <div class="flex items-center gap-2.5">
         <div class="flex h-8 w-8 items-center justify-center rounded-[2px] bg-accent-soft text-accent">

@@ -56,8 +56,12 @@
         </div>
       </div>
 
-      <div class="max-h-64 overflow-y-auto p-4">
-        <ChangelogView highlightVersion={info.latestVersion} maxEntries={1} />
+      <div class="min-h-[120px] max-h-72 overflow-y-auto p-4">
+        <ChangelogView
+          highlightVersion={info.latestVersion}
+          maxEntries={1}
+          fallbackNotes={info.releaseNotes}
+        />
         {#if errorMsg}
           <p class="mt-2 rounded-[2px] border border-accent/50 bg-accent-soft p-2 text-[11px] text-ink">{errorMsg}</p>
         {/if}

@@ -17,6 +17,7 @@
     Move,
     PenTool,
     Pencil,
+    PanelLeft,
     Presentation,
     RotateCw,
     Search,
@@ -82,6 +83,9 @@
     gapless?: boolean;
     presentationMode?: boolean;
     presentationShortcut?: string;
+    sidebarOpen?: boolean;
+    sidebarShortcut?: string;
+    onToggleSidebar?: () => void;
     onEnterPresentation?: () => void;
     editFontSize?: number;
     editBold?: boolean;
@@ -126,6 +130,9 @@
     gapless = false,
     presentationMode = false,
     presentationShortcut = 'F12',
+    sidebarOpen = true,
+    sidebarShortcut = 'Ctrl+B',
+    onToggleSidebar,
     onEnterPresentation,
     editFontSize = 14,
     editBold = false,
@@ -158,8 +165,18 @@
 
   let scrollEl = $state<HTMLDivElement | null>(null);
   let dragOverViewport = $state(false);
+  let showAllRecents = $state(false);
   let pageInput = $state('1');
   let zoomInput = $state('100');
+
+  const cappedRecents = $derived(recentFiles.slice(0, 12));
+  const visibleRecents = $derived(showAllRecents ? cappedRecents : cappedRecents.slice(0, 6));
+
+  $effect(() => {
+    if (showingHome && cappedRecents.length <= 6) {
+      showAllRecents = false;
+    }
+  });
 
   // 3-Mode Highlight & Freehand Pen tool settings + popup visibility
   const HL_COLORS = ['#F5C451', '#6EE7B7', '#7DD3FC', '#F9A8D4', '#FCA5A5'];
@@ -1322,8 +1339,8 @@
           {#if recentFiles.length === 0}
             <p class="py-5 text-center text-xs text-ink-muted">{$t.noRecentFiles}</p>
           {:else}
-            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {#each recentFiles as entry (`${entry.filePath ?? entry.name}-${entry.lastOpenedAt}`)}
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {#each visibleRecents as entry (`${entry.filePath ?? entry.name}-${entry.lastOpenedAt}`)}
                 <button
                   type="button"
                   onclick={() => onOpenRecent(entry)}
@@ -1349,6 +1366,17 @@
                 </button>
               {/each}
             </div>
+            {#if cappedRecents.length > 6}
+              <div class="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  onclick={() => (showAllRecents = !showAllRecents)}
+                  class="inline-flex h-8 items-center justify-center rounded-[2px] border border-line bg-canvas px-4 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-subtle"
+                >
+                  {showAllRecents ? $t.showLessRecents : $t.showMoreRecents}
+                </button>
+              </div>
+            {/if}
           {/if}
         </div>
       </div>
@@ -1471,20 +1499,47 @@
 
     <!-- DOCKED Flex Layout: Left Rail | Scrollable Page Canvas | Right Rail (NEVER overlaps PDF!) -->
     <div class="relative flex min-h-0 flex-1 overflow-hidden">
-      <!-- Docked Left Quick-Tools Rail -->
-      {#if !presentationMode}
+      <!-- Docked Left Quick-Tools Rail (floating top-left under Sidebar Toggle + <hr> in Presentation Mode) -->
       <div
         data-tour="left-rail"
-        class="relative z-20 flex w-11 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2"
+        class={[
+          'flex w-11 shrink-0 flex-col items-center gap-1 bg-surface py-2',
+          presentationMode
+            ? [
+                'fixed top-3 z-40 rounded-[2px] border border-line bg-surface/95 shadow-popover backdrop-blur-sm transition-all',
+                sidebarOpen ? 'left-[252px]' : 'left-3',
+              ].join(' ')
+            : 'relative z-20 border-r border-line',
+        ].join(' ')}
         role="toolbar"
         aria-label="Annotation tools"
       >
+        {#if presentationMode && onToggleSidebar}
+          <button
+            type="button"
+            onclick={onToggleSidebar}
+            class={[
+              'inline-flex h-8 w-8 items-center justify-center rounded-[2px] border transition-colors',
+              sidebarOpen
+                ? 'border-accent bg-accent-soft text-accent hover:bg-accent-soft/80'
+                : 'border-transparent text-ink hover:bg-subtle',
+            ].join(' ')}
+            title={`${$t.toggleSidebar} (${sidebarShortcut})`}
+            aria-label={$t.toggleSidebar}
+            aria-pressed={sidebarOpen}
+          >
+            <PanelLeft size={15} strokeWidth={1.8} />
+          </button>
+          <hr class="my-0.5 w-6 border-0 border-t border-line" />
+        {/if}
+
         {#each tools as tool (tool.id)}
           {@const Icon = tool.icon}
           {@const selected = activeTool === tool.id}
           <div class="relative">
             <button
               type="button"
+              data-tour={tool.id === 'highlight' ? 'highlight-tool-btn' : undefined}
               onclick={() => {
                 if (tool.id === 'signature' && !activeSignatureUrl) {
                   onOpenSignature();
@@ -1649,7 +1704,6 @@
           <Trash2 size={14} strokeWidth={1.8} />
         </button>
       </div>
-      {/if}
 
       <!-- Virtualized Scrollable Page Canvas -->
       <div
@@ -1658,7 +1712,7 @@
         onscroll={scheduleRecomputeVisible}
         class={[
           'min-h-0 min-w-0 flex-1 overflow-auto',
-          presentationMode ? 'px-4 pb-20 pt-3' : 'px-6 py-5',
+          presentationMode ? 'pb-20 pl-16 pr-4 pt-3' : 'px-6 py-5',
         ].join(' ')}
       >
         <div
@@ -1690,25 +1744,23 @@
                 class={`block h-full w-full bg-white ${filterClass}`}
               ></canvas>
 
-              <!-- Selectable PDF.js TextLayer (active in cursor, presentation, highlight:text, OR edit-text mode) -->
+              <!-- Selectable PDF.js TextLayer (active in cursor, highlight:text, OR edit-text mode — works in Presentation Mode too!) -->
               <div
                 use:registerTextLayer={pageNum}
                 role="presentation"
-                onmouseup={(e) => {
-                  if (!presentationMode) handleTextLayerMouseUp(pageNum, e);
-                }}
+                onmouseup={(e) => handleTextLayerMouseUp(pageNum, e)}
                 class="pdfcake-text-layer"
-                class:pointer-events-auto={presentationMode || activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
-                class:pointer-events-none={!presentationMode && activeTool !== 'cursor' && activeTool !== 'edit-text' && !(activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-auto={activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:pointer-events-none={activeTool !== 'cursor' && activeTool !== 'edit-text' && !(activeTool === 'highlight' && hlMode === 'text')}
               ></div>
 
-              <!-- Annotation overlay -->
+              <!-- Annotation overlay (active in Presentation Mode too when an annotation tool is selected) -->
               <div
                 class="absolute inset-0 z-10 select-none"
-                class:pointer-events-none={presentationMode || activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
-                class:cursor-crosshair={!presentationMode && (activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature')}
-                class:cursor-text={!presentationMode && activeTool === 'text'}
-                class:cursor-copy={!presentationMode && activeTool === 'note'}
+                class:pointer-events-none={activeTool === 'cursor' || activeTool === 'edit-text' || (activeTool === 'highlight' && hlMode === 'text')}
+                class:cursor-crosshair={activeTool === 'highlight' || activeTool === 'draw' || activeTool === 'redact' || activeTool === 'signature'}
+                class:cursor-text={activeTool === 'text'}
+                class:cursor-copy={activeTool === 'note'}
                 role="presentation"
                 onpointerdown={(e) => handleOverlayPointerDown(pageNum, e)}
                 onpointermove={(e) => handleOverlayPointerMove(pageNum, e)}
@@ -1991,6 +2043,7 @@
           </button>
           <button
             type="button"
+            data-tour="presentation-btn"
             onclick={() => onEnterPresentation?.()}
             class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
             title={`${$t.presentationMode} (${presentationShortcut})`}

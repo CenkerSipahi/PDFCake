@@ -125,6 +125,21 @@
   let settingsHintOpen = $state(false);
   let settingsHintCustom = $state<{ title?: string; body?: string }>({});
   let walkthroughOpen = $state(false);
+  let tourSavedSidebarOpen = $state<boolean | null>(null);
+
+  function handleTourEnsureSidebar(wantOpen: boolean) {
+    if (wantOpen && !sidebarOpen) {
+      if (tourSavedSidebarOpen === null) tourSavedSidebarOpen = sidebarOpen;
+      sidebarOpen = true;
+    }
+  }
+
+  function restoreSidebarAfterTour() {
+    if (tourSavedSidebarOpen !== null) {
+      sidebarOpen = tourSavedSidebarOpen;
+      tourSavedSidebarOpen = null;
+    }
+  }
   let organizeMode = $state(false);
   let presentationMode = $state(false);
   let presentationTransitioning = false;
@@ -312,7 +327,7 @@
       return;
     }
     showingHome = false;
-    sidebarOpen = true;
+    handleTourEnsureSidebar(true);
     toolTourMode = 'full';
     setTimeout(() => {
       toolTourOpen = true;
@@ -429,6 +444,7 @@
 
   function handleFinishWalkthrough() {
     walkthroughOpen = false;
+    restoreSidebarAfterTour();
     persistOnboarding({ walkthroughVersion: CURRENT_WALKTHROUGH_VERSION });
   }
 
@@ -1626,8 +1642,11 @@
       else if (updateNoticeOpen) updateNoticeOpen = false;
       else if (settingsOpen) settingsOpen = false;
       else if (passwordPrompt) passwordPrompt = null;
-      else if (walkthroughOpen) walkthroughOpen = false;
-      else if (toolTourOpen) toolTourOpen = false;
+      else if (walkthroughOpen) handleFinishWalkthrough();
+      else if (toolTourOpen) {
+        toolTourOpen = false;
+        restoreSidebarAfterTour();
+      }
       else if (settingsHintOpen) settingsHintOpen = false;
       else if (searchOpen) searchOpen = false;
       else if (presentationMode) {
@@ -1771,6 +1790,9 @@
       {gapless}
       {presentationMode}
       {presentationShortcut}
+      {sidebarOpen}
+      {sidebarShortcut}
+      onToggleSidebar={handleToggleSidebar}
       onEnterPresentation={() => void enterPresentationMode()}
       {editFontSize}
       {editBold}
@@ -1815,14 +1837,12 @@
       {readingFilter}
       {sidebarOpen}
       shortcutLabel={presentationShortcut}
-      {sidebarShortcut}
       onPrevPage={() => handleJumpPage(activeTab.currentPage - 1)}
       onNextPage={() => handleJumpPage(activeTab.currentPage + 1)}
       onZoomIn={() => handleZoomChange(Number(Math.min(3, activeTab.zoom + 0.15).toFixed(2)))}
       onZoomOut={() => handleZoomChange(Number(Math.max(0.15, activeTab.zoom - 0.15).toFixed(2)))}
       onFitPage={() => void fitPresentationPage(activeTab.currentPage)}
       onCycleFilter={handleCycleFilter}
-      onToggleSidebar={handleToggleSidebar}
       onExit={() => void exitPresentationMode()}
     />
   {/if}
@@ -1977,7 +1997,11 @@
   <ToolTourOverlay
     open={toolTourOpen}
     mode={toolTourMode}
-    onFinish={() => (toolTourOpen = false)}
+    onEnsureSidebar={handleTourEnsureSidebar}
+    onFinish={() => {
+      toolTourOpen = false;
+      restoreSidebarAfterTour();
+    }}
   />
 
   <LanguageSetupModal
@@ -2003,6 +2027,7 @@
 
   <WalkthroughOverlay
     open={walkthroughOpen}
+    onEnsureSidebar={handleTourEnsureSidebar}
     onFinish={handleFinishWalkthrough}
   />
 
