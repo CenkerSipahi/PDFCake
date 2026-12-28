@@ -56,6 +56,15 @@
         "headerImage": "nsis/header.bmp",
         "installerIcon": "icons/installer.ico"
       }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0t64 | libgtk-3-0",
+          "libayatana-appindicator3-1 | libappindicator3-1"
+        ]
+      }
     }
   }
 }

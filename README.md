@@ -39,17 +39,44 @@
 - **Transparent GitHub Actions Builds:** Every installer on [GitHub Releases](https://github.com/CenkerSipahi/PDFCake/releases) is built directly from tagged source code by the public [`.github/workflows/release.yml`](.github/workflows/release.yml) workflow — not from a private machine. You can also build it yourself from source (see [setup instructions](#rust--tauri-v2-setup--build-instructions)).
 - **100% Local & Zero Telemetry:** Your PDFs never leave your device. No accounts, no cloud uploads, no ads, no analytics.
 
+### Which Installer Should I Download?
+
+| OS / Architecture | File Extension | Notes |
+| :--- | :--- | :--- |
+| **Windows (64-bit)** | `*_x64-setup.exe` | **Recommended** NSIS installer with language selector (EN/TR) & "Open With" support |
+| **Windows (64-bit)** | `*_x64_en-US.msi` | Enterprise / MSI package |
+| **macOS (Apple Silicon M1–M4)** | `*_aarch64.dmg` | Drag `PDFCake.app` into **Applications**, then run `xattr -cr` below |
+| **Ubuntu / Debian / Linux Mint** | `*_amd64.deb` | Native Debian package (`sudo apt install ./PDFCake_*.deb`) |
+| **Linux (Portable / Any Distro)** | `*_amd64.AppImage` | Single-file portable app (`chmod +x` + `libfuse2t64` / `libfuse2`) |
+| **Fedora / RHEL / openSUSE** | `*.x86_64.rpm` | RPM package (`sudo dnf install ./PDFCake-*.rpm`) |
+
+> *Note:* `*_aarch64.app.tar.gz` is an internal macOS app bundle archive — macOS users should download the **`.dmg`** file instead.
+
 ### How to Open on Each Platform
 
 | OS | What You May See | How to Open Safely |
 | :--- | :--- | :--- |
 | **Windows** | SmartScreen: *"Windows protected your PC"* (*"Windows kişisel bilgisayarınızı korudu"*) | Click **More info** → **Run anyway** (**Ek bilgi** → **Yine de çalıştır**). |
 | **macOS** | Gatekeeper: *"`PDFCake` is damaged and can't be opened. You should move it to the Trash."* (*"`PDFCake` hasar görmüş olduğu için açılamıyor."*) | The app is **not actually damaged** — macOS quarantines unsigned browser downloads. Drag `PDFCake.app` into **Applications**, then run `xattr -cr /Applications/PDFCake.app` once in **Terminal**. |
-| **Linux** | AppImage not executable by default | Run `chmod +x PDFCake_*.AppImage` (or install `.deb` / `.rpm` via your package manager). |
+| **Linux (Ubuntu / Debian)** | `.deb` missing legacy libs on Ubuntu 24.04 or AppImage missing `libfuse.so.2` | Use `sudo apt install ./PDFCake_*_amd64.deb` (or `dpkg -i` + `sudo apt-get install -f` for `v0.6.0` on Ubuntu 24.04), or install `libfuse2t64` / `libfuse2` for AppImage. |
 
 ```bash
 # macOS (run once after moving PDFCake.app to Applications)
 xattr -cr /Applications/PDFCake.app
+
+# Ubuntu 24.04 / 22.04 — .deb install (recommended)
+sudo apt install ./PDFCake_*_amd64.deb
+# If v0.6.0 reports libgtk-3-0 / libappindicator3-1 on Ubuntu 24.04:
+sudo dpkg -i ./PDFCake_*_amd64.deb
+sudo apt-get install -f
+
+# Ubuntu — portable .AppImage
+sudo apt install libfuse2t64   # use libfuse2 on Ubuntu 22.04
+chmod +x PDFCake_*_amd64.AppImage
+./PDFCake_*_amd64.AppImage
+
+# If the window renders blank on Wayland / NVIDIA drivers:
+WEBKIT_DISABLE_DMABUF_RENDERER=1 pdfcake
 ```
 
 ---
@@ -61,7 +88,6 @@ xattr -cr /Applications/PDFCake.app
 | **English** | [HOW_IT_WORKS.pdf](docs/en/HOW_IT_WORKS.pdf) | [FEATURES.pdf](docs/en/FEATURES.pdf) | [ACROBAT_COMPARISON.pdf](docs/en/ACROBAT_COMPARISON.pdf) |
 | **Türkçe** | [NASIL_CALISIR.pdf](docs/tr/NASIL_CALISIR.pdf) | [OZELLIKLER.pdf](docs/tr/OZELLIKLER.pdf) | [ACROBAT_KARSILASTIRMA.pdf](docs/tr/ACROBAT_KARSILASTIRMA.pdf) |
 
-- [Web / PWA Edition Archive (`web-edition/`)](web-edition/README.md) — client-side browser build guide
 - [Changelog & Release History](CHANGELOG.md)
 - [Third-Party Notices & License Audit](THIRD_PARTY_NOTICES.md)
 - Repository: [github.com/CenkerSipahi/PDFCake](https://github.com/CenkerSipahi/PDFCake)
@@ -95,7 +121,7 @@ xattr -cr /Applications/PDFCake.app
 PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed around calm typography, low-noise tools, and strict local privacy:
 
 - **100% Local Processing:** Documents stay on your device. No cloud uploads, no telemetry, no account prompts.
-- **Native Rust Backend + Clean Web Abstraction:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`) run in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) preserves a clean `pdf-lib` fallback (`webOps.ts`) for in-memory edits and optional future web/PWA publishing.
+- **Native Rust Backend + In-Memory PDF Engine:** Desktop file operations (`merge_pdfs`, `split_pdf`, `transform_pages`, `get_metadata`, `strip_metadata`, `compress_pdf`, `encrypt_pdf`, `decrypt_pdf`, `add_watermark_pdf`, `add_header_footer_pdf`) run natively in Rust via `lopdf` with atomic file writes, while [`src/lib/pdf/bridge.ts`](src/lib/pdf/bridge.ts) coordinates a local `pdf-lib` in-memory engine for annotations, forms, redaction, and layout tools.
 - **Eye-Comfort Reading Filter (`Shift+I` — 3 Modes):** PDFCake's signature feature for comfortable long-session reading — press **`Shift+I`** (or click the eye icon) to cycle smoothly between **Original**, **Warm Sepia**, and **Soft Invert** without altering the underlying PDF. Reduces glare and eye strain during day or night reading!
 - **Slate Dark Mode & 7 Color Palettes:** First-run palette picker with a Settings gear spotlight lets you choose Light/Dark and any of seven palettes (*Crimson Mint*, *Nordic Dusk*, *Sky Porcelain*, *Berry Lavender*, *Azure Breeze*, *Crimson Harbor*, *Mint Midnight*); change anytime in **Settings → Customization**.
 - **Scrollable Auto-Shrinking Tab Bar:** Opening many PDFs smoothly shrinks tab width down to 65% (`210 px` → `136 px`), reveals left/right scroll arrows on overflow, and supports mouse wheel / touchpad horizontal scrolling.
@@ -119,7 +145,7 @@ PDFCake is a **desktop-first** PDF reader, annotator, and page studio designed a
 
 ## Why Rust + Tauri v2? (Language Comparison Matrix)
 
-PDFCake runs native PDF operations (**merge, split, transform, compress, metadata strip, AES-256 V5/R6 encrypt/decrypt, watermark, header/footer, text extraction, and LCS PDF diff**) in **Rust** (`lopdf 0.42`), while keeping the UI crisp in **Svelte 5** and preserving a browser-ready [`web-edition/`](web-edition/README.md) fallback.
+PDFCake runs native PDF operations (**merge, split, transform, compress, metadata strip, AES-256 V5/R6 encrypt/decrypt, watermark, header/footer, text extraction, and LCS PDF diff**) in **Rust** (`lopdf 0.42`), while keeping the desktop UI crisp in **Svelte 5**.
 
 | Stack | Typical Installer Size | Idle RAM Footprint | Cold Startup | Memory Safety | Cross-Platform (Win/Mac/Linux) | Native "Open With" |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -266,11 +292,6 @@ npm run tauri dev
 Build native desktop installers for the current OS:
 ```bash
 npm run tauri build
-```
-
-Optional frontend-only dev/preview (runs in the browser via the `bridge.ts` + `pdf-lib` fallback):
-```bash
-npm run dev
 ```
 
 ### Verification & Tests

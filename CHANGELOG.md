@@ -180,13 +180,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [0.5.0] — More Native Rust Ops, Web Edition Archive, Settings Language Packs, Open With & Sharp Desktop UI
+## [0.5.0] — More Native Rust Ops, Settings Language Packs, Open With & Sharp Desktop UI
 
 ### Added
 
 - **Expanded Native Rust PDF Engine (`src-tauri/src/pdf_ops.rs`):** Moved `add_watermark_pdf`, `add_header_footer_pdf`, `extract_pdf_text_rust`, and `compare_pdfs_rust` (per-page LCS line diff without a second PDF.js worker) into Rust (`lopdf 0.42`) with atomic writes and full unit test coverage.
 - **GitHub Language Pack Downloader & Settings Modal (`SettingsModal.svelte`, `locales/{en,tr}.json`):** Users can now install with a single language and later download/activate `English` or `Türkçe` packs directly from GitHub via Rust `reqwest` (`download_language_pack`, `list_installed_languages`, `load_installed_language_pack`).
-- **Web Edition Archive (`web-edition/`):** Clearly documented and manifested the browser/PWA-ready edition (`bridge.ts` + `webOps.ts` + `viewerEngine.ts`) for independent future web deployment.
 - **Windows "Open With" & GitHub Finish Link (`tauri.conf.json`, `nsis/hooks.nsh`):** Added `bundle.fileAssociations` for `.pdf` (`application/pdf`, `role: "Editor"`), `publisher`, `homepage`, `maximized: true` startup window, Start Menu GitHub shortcut, and `MUI_FINISHPAGE_LINK` on NSIS setup completion. Both `.msi` and `-setup.exe` remain enabled.
 - **Illustrated "Why Rust?" Architecture Reports:** Generated `docs/en/WHY_RUST.pdf` and `docs/tr/NEDEN_RUST.pdf` with inline SVG comparison charts (installer size, RAM footprint, startup speed) and weighted language selection matrix.
 
@@ -334,7 +333,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Path traversal (`..`) rejection, `.pdf` output extension enforcement, encrypted PDF detection with clear error reporting, inherited page attribute resolution (`MediaBox`, `CropBox`, `Resources`, `Rotate`), and atomic temporary-file writes (`sync_all` + `rename`).
   - Least-privilege Tauri capability configuration (`src-tauri/capabilities/default.json`) scoped to `dialog:allow-open`, `dialog:allow-save`, `fs:allow-read-file`, and `fs:allow-write-file`.
 - **Svelte 5 Desktop-First UI & Hybrid Bridge (`src/`)**
-  - Desktop-first `src/lib/pdf/bridge.ts` invoking Rust `lopdf` commands in Tauri, with a clean `pdf-lib` (`src/lib/pdf/webOps.ts`) fallback for in-memory edits and optional future web/PWA publishing.
+  - Desktop-first `src/lib/pdf/bridge.ts` invoking Rust `lopdf` commands in Tauri, with a clean `pdf-lib` (`src/lib/pdf/webOps.ts`) fallback for in-memory edits.
   - Multi-tab workspace with native open/save dialogs, drag-and-drop PDF opening, and a built-in sample document (`pdfcake-sample-guide.pdf`).
   - PDF.js (`pdfjs-dist`) viewport with `±1` visible-page virtualization and byte-budgeted LRU canvas caches (`96 MB` main viewport, `16 MB` thumbnails) with explicit canvas memory release.
   - Light (`Warm Paper`) and Dark (`Charcoal`) themes, plus three reading filters (`Original`, `Warm sepia`, `Soft invert`).
