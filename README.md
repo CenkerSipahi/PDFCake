@@ -36,7 +36,7 @@
 
 **Why you can trust and verify PDFCake:**
 - **100% Open Source (GNU GPLv3):** Every line of Rust and frontend code is public in this repository.
-- **Transparent GitHub Actions Builds:** Every installer on [GitHub Releases](https://github.com/CenkerSipahi/PDFCake/releases) is built directly from tagged source code by the public [`.github/workflows/release.yml`](.github/workflows/release.yml) workflow — not from a private machine. You can also build it yourself from source (see [setup instructions](#rust--tauri-v2-setup--build-instructions)).
+- **Transparent GitHub Actions Builds:** Every installer on [GitHub Releases](https://github.com/CenkerSipahi/PDFCake/releases) is built directly from tagged source code by the public [`.github/workflows/release.yml`](.github/workflows/release.yml) workflow — not from a private machine. You can verify downloaded binaries against **`SHA256SUMS.txt`** (see [Security Policy](SECURITY.md)) or build from source (see [setup instructions](#rust--tauri-v2-setup--build-instructions)).
 - **100% Local & Zero Telemetry:** Your PDFs never leave your device. No accounts, no cloud uploads, no ads, no analytics.
 
 ### Which Installer Should I Download?
