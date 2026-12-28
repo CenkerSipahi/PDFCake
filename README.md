@@ -81,14 +81,10 @@ WEBKIT_DISABLE_DMABUF_RENDERER=1 pdfcake
 
 ---
 
-## Documentation Hub / Dokümantasyon (PDF)
-
-| Language | How It Works | Features | Acrobat Comparison |
-| :--- | :--- | :--- | :--- |
-| **English** | [HOW_IT_WORKS.pdf](docs/en/HOW_IT_WORKS.pdf) | [FEATURES.pdf](docs/en/FEATURES.pdf) | [ACROBAT_COMPARISON.pdf](docs/en/ACROBAT_COMPARISON.pdf) |
-| **Türkçe** | [NASIL_CALISIR.pdf](docs/tr/NASIL_CALISIR.pdf) | [OZELLIKLER.pdf](docs/tr/OZELLIKLER.pdf) | [ACROBAT_KARSILASTIRMA.pdf](docs/tr/ACROBAT_KARSILASTIRMA.pdf) |
+## Project Links
 
 - [Changelog & Release History](CHANGELOG.md)
+- [Security Policy & Checksum Verification](SECURITY.md)
 - [Third-Party Notices & License Audit](THIRD_PARTY_NOTICES.md)
 - Repository: [github.com/CenkerSipahi/PDFCake](https://github.com/CenkerSipahi/PDFCake)
 
@@ -207,8 +203,6 @@ PDFCake launches cleanly on the **Home Screen** (recent PDF cards with first-pag
 - **Docked Frameless Desktop UI:** Custom 2-row titlebar with integrated PDF tabs, Menu dropdown, custom Minimize/Maximize/Close window controls, docked non-overlapping left & right rails, and smooth **`Ctrl + Mouse Wheel`** zoom.
 - **Edit Studio, PDF Diff, Batch & Conversion Hub:** Add headers/footers, images, and styled text; compare PDFs with per-page LCS line diff; batch Compress/Strip/Watermark/Encrypt; convert Images/Markdown → PDF and PDF → TXT/Markdown.
 - **X.509 PKCS#7 Signatures (`.p12`), Language Packs & Updater:** Generate RSA-2048 `.p12` certificates, apply/verify detached SHA-256 PKCS#7 signatures, download `English` / `Türkçe` language packs from GitHub inside **Settings**, and check GitHub Releases for updates via Rust `reqwest`.
-
-See [FEATURES.pdf (EN)](docs/en/FEATURES.pdf), [OZELLIKLER.pdf (TR)](docs/tr/OZELLIKLER.pdf), or [ACROBAT_KARSILASTIRMA.pdf (TR)](docs/tr/ACROBAT_KARSILASTIRMA.pdf) for the complete reference.
 
 ---
 
