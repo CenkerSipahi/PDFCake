@@ -24,7 +24,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake interactive walkthrough demo" width="840" />
+  <img src="docs/assets/pdfcake-demo.gif" alt="PDFCake v0.6.0 product showcase" width="840" />
 </p>
 
 ---
